@@ -350,40 +350,88 @@ class DataTab(ctk.CTkFrame):
                 ),
             )
 
+    @staticmethod
+    def _make_date_picker(parent, label_text: str, row: int, default: str, padx: int = 16, pady: int = 5):
+        """Build a compact Year / Month / Day ComboBox row. Returns a getter function."""
+        import datetime
+        ctk.CTkLabel(parent, text=label_text, font=FONTS["small_bold"]).grid(
+            row=row, column=0, sticky="w", padx=padx, pady=pady
+        )
+        frame = ctk.CTkFrame(parent, fg_color="transparent")
+        frame.grid(row=row, column=1, sticky="w", padx=padx, pady=pady)
+
+        try:
+            default_dt = datetime.datetime.strptime(default, "%Y-%m-%d")
+        except ValueError:
+            default_dt = datetime.datetime.now()
+
+        years = [str(y) for y in range(2018, 2031)]
+        months = [f"{m:02d}" for m in range(1, 13)]
+        days = [f"{d:02d}" for d in range(1, 32)]
+
+        cb_year = ctk.CTkComboBox(frame, values=years, width=72)
+        cb_year.set(str(default_dt.year))
+        cb_year.pack(side="left")
+
+        ctk.CTkLabel(frame, text=" - ", font=FONTS["small"], text_color=COLORS["text_muted"]).pack(side="left")
+
+        cb_month = ctk.CTkComboBox(frame, values=months, width=56)
+        cb_month.set(f"{default_dt.month:02d}")
+        cb_month.pack(side="left")
+
+        ctk.CTkLabel(frame, text=" - ", font=FONTS["small"], text_color=COLORS["text_muted"]).pack(side="left")
+
+        cb_day = ctk.CTkComboBox(frame, values=days, width=56)
+        cb_day.set(f"{default_dt.day:02d}")
+        cb_day.pack(side="left")
+
+        def get_date() -> str:
+            return f"{cb_year.get()}-{cb_month.get()}-{cb_day.get()}"
+
+        return get_date
+
     def _open_generator_dialog(self):
         dlg = ctk.CTkToplevel(self)
         dlg.title("Generate Synthetic Gold Bars")
-        dlg.geometry("380x280")
+        dlg.geometry("440x320")
         dlg.resizable(False, False)
         dlg.grab_set()
 
         pad = {"padx": 16, "pady": 6}
 
         ctk.CTkLabel(dlg, text="Bar Count (N):", font=FONTS["small_bold"]).grid(row=0, column=0, sticky="w", **pad)
-        entry_n = ctk.CTkEntry(dlg, width=140)
+        entry_n = ctk.CTkEntry(dlg, width=180)
         entry_n.insert(0, "4000")
-        entry_n.grid(row=0, column=1, **pad)
-        add_tooltip(entry_n, "Number of 15-minute bars to generate (4,000 bars = ~60 trading days).", title="Bar Count")
+        entry_n.grid(row=0, column=1, sticky="w", **pad)
+        add_tooltip(entry_n, "Number of 15-minute bars to generate (4,000 bars ≈ 60 trading days).", title="Bar Count")
 
         ctk.CTkLabel(dlg, text="Random Seed:", font=FONTS["small_bold"]).grid(row=1, column=0, sticky="w", **pad)
-        entry_seed = ctk.CTkEntry(dlg, width=140)
+        entry_seed = ctk.CTkEntry(dlg, width=180)
         entry_seed.insert(0, "42")
-        entry_seed.grid(row=1, column=1, **pad)
-        add_tooltip(entry_seed, "Deterministic seed for reproducible pseudorandom price paths.", title="Random Seed")
+        entry_seed.grid(row=1, column=1, sticky="w", **pad)
+        add_tooltip(entry_seed, "Integer seed for reproducible price path generation.", title="Random Seed")
 
         ctk.CTkLabel(dlg, text="Start Price ($):", font=FONTS["small_bold"]).grid(row=2, column=0, sticky="w", **pad)
-        entry_price = ctk.CTkEntry(dlg, width=140)
+        entry_price = ctk.CTkEntry(dlg, width=180)
         entry_price.insert(0, "1850.0")
-        entry_price.grid(row=2, column=1, **pad)
-        add_tooltip(entry_price, "Starting Gold spot price per ounce.", title="Initial Price")
+        entry_price.grid(row=2, column=1, sticky="w", **pad)
+        add_tooltip(entry_price, "Starting Gold spot price per ounce (USD).", title="Initial Price")
+
+        import datetime
+        today_str = datetime.date.today().strftime("%Y-%m-%d")
+        get_start_date = self._make_date_picker(dlg, "Start Date:", row=3, default="2024-01-01")
+        add_tooltip(dlg.grid_slaves(row=3, column=1)[0] if dlg.grid_slaves(row=3, column=1) else dlg,
+                    "Anchor date for the first generated bar timestamp.", title="Start Date")
 
         def _generate():
             try:
                 n = int(entry_n.get())
                 seed = int(entry_seed.get())
                 p0 = float(entry_price.get())
+                start_date = get_start_date()
+                pd.to_datetime(start_date)  # validate
                 gen = SyntheticGoldGenerator(seed=seed, initial_price=p0)
-                df = gen.generate(n_bars=n, timeframe="M15")
+                df = gen.generate(n_bars=n, timeframe="M15", start_date=start_date)
 
                 dataset_id = f"XAUUSD_M15_synthetic_{seed}"
                 app_state.storage.save(dataset_id, df, symbol="XAUUSD", timeframe="M15")
@@ -395,7 +443,7 @@ class DataTab(ctk.CTkFrame):
                 messagebox.showerror("Error", str(e), parent=dlg)
 
         btn_box = ctk.CTkFrame(dlg, fg_color="transparent")
-        btn_box.grid(row=3, column=0, columnspan=2, pady=16)
+        btn_box.grid(row=4, column=0, columnspan=2, pady=16)
 
         ctk.CTkButton(btn_box, text="Generate", fg_color=COLORS["primary"], command=_generate, width=110).pack(side="left", padx=6)
         ctk.CTkButton(btn_box, text="Cancel", fg_color=COLORS["surface_variant"], text_color=COLORS["text"], command=dlg.destroy, width=90).pack(side="left", padx=6)
@@ -438,29 +486,33 @@ class DataTab(ctk.CTkFrame):
         entry_bars.grid(row=3, column=1, sticky="w", **pad)
         add_tooltip(entry_bars, "Download the most recent N bars from broker terminal.", title="Last N Bars")
 
-        ctk.CTkLabel(dlg, text="Start Date:", font=FONTS["small_bold"]).grid(row=4, column=0, sticky="w", **pad)
-        entry_start = ctk.CTkEntry(dlg, width=180)
-        entry_start.insert(0, "2024-01-01")
-        entry_start.grid(row=4, column=1, sticky="w", **pad)
-        entry_start.configure(state="disabled")
-        add_tooltip(entry_start, "Start date in YYYY-MM-DD format (used in Date Range mode).", title="Start Date")
+        get_start_date = self._make_date_picker(dlg, "Start Date:", row=4, default="2024-01-01")
+        get_end_date = self._make_date_picker(dlg, "End Date:", row=5, default="2024-12-31")
 
-        ctk.CTkLabel(dlg, text="End Date:", font=FONTS["small_bold"]).grid(row=5, column=0, sticky="w", **pad)
-        entry_end = ctk.CTkEntry(dlg, width=180)
-        entry_end.insert(0, "2024-12-31")
-        entry_end.grid(row=5, column=1, sticky="w", **pad)
-        entry_end.configure(state="disabled")
-        add_tooltip(entry_end, "End date in YYYY-MM-DD format (used in Date Range mode).", title="End Date")
+        # Collect the date picker frames so we can enable/disable them
+        _date_frames = [
+            dlg.grid_slaves(row=4, column=1),
+            dlg.grid_slaves(row=5, column=1),
+        ]
+
+        def _set_date_state(state: str):
+            for slaves in _date_frames:
+                for w in slaves:
+                    for child in w.winfo_children():
+                        try:
+                            child.configure(state=state)
+                        except Exception:
+                            pass
+
+        _set_date_state("disabled")  # start in Last N Bars mode
 
         def _on_mode_change(value):
             if value == "Last N Bars":
                 entry_bars.configure(state="normal")
-                entry_start.configure(state="disabled")
-                entry_end.configure(state="disabled")
+                _set_date_state("disabled")
             else:
                 entry_bars.configure(state="disabled")
-                entry_start.configure(state="normal")
-                entry_end.configure(state="normal")
+                _set_date_state("normal")
 
         mode_seg.configure(command=_on_mode_change)
 
@@ -506,8 +558,8 @@ class DataTab(ctk.CTkFrame):
                     dr = DataRange(last_n_bars=n_bars)
                     dataset_id = f"{sym}_{tf}_{n_bars}_bars"
                 else:
-                    s_str = entry_start.get().strip()
-                    e_str = entry_end.get().strip()
+                    s_str = get_start_date()
+                    e_str = get_end_date()
                     s_dt = pd.to_datetime(s_str)
                     e_dt = pd.to_datetime(e_str)
                     if s_dt >= e_dt:

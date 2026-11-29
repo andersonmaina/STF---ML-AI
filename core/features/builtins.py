@@ -245,3 +245,40 @@ def calc_lags(df: pd.DataFrame, columns: List[str], lags: List[int]) -> pd.DataF
                     raise ValueError(f"Lag must be positive to prevent leakage, got {lag}")
                 res[f"{col}_lag_{lag}"] = df[col].shift(lag)
     return pd.DataFrame(res, index=df.index)
+
+
+def calc_vwap(df: pd.DataFrame, anchor: str = "D", rolling_period: Optional[int] = None) -> pd.DataFrame:
+    """
+    Volume-Weighted Average Price (VWAP).
+    - If anchor == 'D' (default), resets cumulatively at the start of each calendar date.
+    - If rolling_period is provided, computes rolling VWAP over N bars.
+    Returns:
+      - vwap: Volume-weighted average price.
+      - vwap_dist: Normalized percentage distance (Close - VWAP) / VWAP.
+    """
+    tp = (df["high"] + df["low"] + df["close"]) / 3.0
+    vol = df["volume"] if "volume" in df.columns else pd.Series(1.0, index=df.index)
+    pv = tp * vol
+
+    if rolling_period is not None and rolling_period > 0:
+        cum_pv = pv.rolling(window=int(rolling_period)).sum()
+        cum_vol = vol.rolling(window=int(rolling_period)).sum()
+    elif isinstance(df.index, pd.DatetimeIndex) and anchor == "D":
+        dates = df.index.date
+        cum_pv = pv.groupby(dates).cumsum()
+        cum_vol = vol.groupby(dates).cumsum()
+    else:
+        cum_pv = pv.cumsum()
+        cum_vol = vol.cumsum()
+
+    vwap = cum_pv / np.maximum(cum_vol, 1e-9)
+    dist_pct = (df["close"] - vwap) / np.maximum(vwap, 1e-9)
+
+    col_prefix = f"vwap_r{rolling_period}" if rolling_period else "vwap"
+    return pd.DataFrame(
+        {
+            col_prefix: vwap,
+            f"{col_prefix}_dist": dist_pct,
+        },
+        index=df.index,
+    )

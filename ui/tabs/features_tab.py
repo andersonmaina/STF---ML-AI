@@ -205,8 +205,7 @@ class FeaturesTab(ctk.CTkFrame):
             return
 
         try:
-            fn = feature_registry.get(feat_name)
-            res = fn(df)
+            res = feature_registry.compute_feature(df, feat_name)
             series = res if isinstance(res, pd.Series) else res.iloc[:, 0]
 
             nan_cnt = int(series.isna().sum())

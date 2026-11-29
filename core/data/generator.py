@@ -32,9 +32,34 @@ class SyntheticGoldGenerator(DataSource):
         self.volatility_annual = volatility_annual
         self.seed = seed
 
-    def generate(self, n_bars: int = 2000, timeframe: str = "M15") -> pd.DataFrame:
-        """Convenience helper to generate N bars directly."""
-        return self.fetch_bars(symbol="XAUUSD", timeframe=timeframe, data_range=DataRange(last_n_bars=n_bars))
+    def generate(self, n_bars: int = 2000, timeframe: str = "M15", start_date: Optional[str] = None) -> pd.DataFrame:
+        """Convenience helper to generate N bars directly.
+
+        Parameters
+        ----------
+        n_bars : int
+            Number of bars to generate.
+        timeframe : str
+            Bar interval (e.g. ``"M15"``).
+        start_date : str, optional
+            ISO date string (``YYYY-MM-DD``) to anchor the first bar's timestamp.
+            If provided, the generated DataFrame index starts from that date.
+        """
+        df = self.fetch_bars(symbol="XAUUSD", timeframe=timeframe, data_range=DataRange(last_n_bars=n_bars))
+        if start_date:
+            try:
+                origin = pd.Timestamp(start_date)
+                freq_map = {
+                    "M1": "1min", "M5": "5min", "M15": "15min", "M30": "30min",
+                    "H1": "1h", "H4": "4h", "D1": "1D",
+                }
+                freq = freq_map.get(timeframe.upper(), "15min")
+                new_index = pd.date_range(start=origin, periods=len(df), freq=freq)
+                df.index = new_index
+                df.index.name = "time"
+            except Exception:
+                pass  # silently keep original index on parse failure
+        return df
 
     def fetch_bars(
         self,

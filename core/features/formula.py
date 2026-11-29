@@ -97,10 +97,17 @@ class SafeFormulaEngine:
                 return _helper_rsi(close, args[0])
             return _helper_rsi(args[0], args[1])
 
+        def _vwap_fn(*args):
+            from core.features.builtins import calc_vwap
+            r_period = args[0] if len(args) > 0 else None
+            vw_df = calc_vwap(self.df, rolling_period=r_period)
+            return vw_df.iloc[:, 0]
+
         self._builtins: Dict[str, Callable] = {
             "ema": _ema_fn,
             "sma": _sma_fn,
             "rsi": _rsi_fn,
+            "vwap": _vwap_fn,
             "shift": _helper_shift,
             "lag": _helper_shift,
             "log": _helper_log,

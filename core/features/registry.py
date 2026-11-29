@@ -23,6 +23,7 @@ from core.features.builtins import (
     calc_sma,
     calc_stochastic,
     calc_time_features,
+    calc_vwap,
 )
 from core.features.formula import SafeFormulaEngine
 from core.features.loader import PluginFeatureLoader
@@ -195,12 +196,44 @@ class FeatureRegistry:
                 func=calc_candle_features,
             )
         )
+        self.register(
+            FeatureSpec(
+                name="vwap",
+                category="volume",
+                description="Volume Weighted Average Price and Distance",
+                params=[
+                    FeatureParam("anchor", "str", "D"),
+                    FeatureParam("rolling_period", "int", 0, min_value=0, max_value=500),
+                ],
+                func=calc_vwap,
+            )
+        )
 
     def register(self, spec: FeatureSpec) -> None:
         self._specs[spec.name] = spec
 
     def get_spec(self, name: str) -> Optional[FeatureSpec]:
         return self._specs.get(name)
+
+    def get(self, name: str, default: Optional[Callable] = None) -> Optional[Callable]:
+        """Returns the callable calculation function for a feature spec."""
+        spec = self.get_spec(name)
+        if spec and spec.func:
+            return spec.func
+        # Check plugins
+        plugins = self.plugin_loader.discover_and_load()
+        if name in plugins:
+            return plugins[name]
+        return default
+
+    def __getitem__(self, name: str) -> Callable:
+        fn = self.get(name)
+        if fn is None:
+            raise KeyError(f"Feature '{name}' not found in registry")
+        return fn
+
+    def __contains__(self, name: str) -> bool:
+        return name in self._specs
 
     def list_specs(self) -> List[FeatureSpec]:
         return list(self._specs.values())
