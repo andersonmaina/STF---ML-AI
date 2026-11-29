@@ -1,0 +1,32 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+
+# Environments
+.venv/
+env/
+venv/
+ENV/
+
+# Data and caches
+cache/data/*.parquet
+cache/catalog_index.json
+cache/*.parquet
+logs/*.log
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Distribution / build
+build/
+dist/
+*.egg-info/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

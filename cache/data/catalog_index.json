@@ -1,0 +1,13 @@
+[
+  {
+    "dataset_id": "XAUUSD_M15_202601050000_202602021945",
+    "symbol": "XAUUSD",
+    "timeframe": "M15",
+    "start": "2026-01-05T00:00:00+00:00",
+    "end": "2026-02-02T19:45:00+00:00",
+    "rows": 2000,
+    "file_path": "cache\\data\\XAUUSD_M15_202601050000_202602021945.parquet.pkl",
+    "created_at": "2026-11-29T09:16:04.630097+00:00",
+    "checksum": "1cf3c60bed8197a3"
+  }
+]
