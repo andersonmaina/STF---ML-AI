@@ -126,6 +126,41 @@ def cmd_evaluate_rule(args: argparse.Namespace) -> None:
     print("=" * 60)
 
 
+def cmd_create_indicator(args: argparse.Namespace) -> None:
+    """Create and hot-reload a custom indicator (formula or python snippet)."""
+    from core.features.formula import SafeFormulaEngine
+    from core.features.leakage import LeakageGuard
+    from core.features.registry import feature_registry
+
+    name = args.name.strip()
+    if args.formula:
+        print(f"\n[CLI] Creating formula indicator '{name}' with formula: {args.formula}")
+        code = (
+            f"# Custom Formula Plugin: {name}\n"
+            f"from core.features.formula import SafeFormulaEngine\n\n"
+            f"def feature(df, **params):\n"
+            f"    engine = SafeFormulaEngine(df)\n"
+            f"    return engine.evaluate('{args.formula}')\n"
+        )
+        file_path = feature_registry.plugin_loader.save_snippet_plugin(name, code)
+        feature_registry.reload_plugins()
+        print(f"Successfully saved and registered formula indicator '{name}' to {file_path}!")
+
+    elif args.snippet_file:
+        from pathlib import Path
+        src = Path(args.snippet_file)
+        if not src.exists():
+            print(f"Error: file '{src}' does not exist.")
+            return
+        code = src.read_text(encoding="utf-8")
+        LeakageGuard.check_negative_shifts_in_code(code)
+        file_path = feature_registry.plugin_loader.save_snippet_plugin(name, code)
+        feature_registry.reload_plugins()
+        print(f"Successfully saved and registered python plugin '{name}' to {file_path}!")
+    else:
+        print("Error: Specify either --formula or --snippet-file")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="strategy-finder",
@@ -158,6 +193,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_rule.add_argument("--symbol", default="XAUUSD", help="Symbol")
     p_rule.add_argument("--timeframe", default="M15", help="Timeframe")
 
+    # create-indicator
+    p_ind = subparsers.add_parser("create-indicator", help="Create a custom indicator (formula or snippet)")
+    p_ind.add_argument("--name", required=True, help="Indicator name")
+    p_ind.add_argument("--formula", help="Formula expression (e.g., '(close - ema(50)) / atr(14)')")
+    p_ind.add_argument("--snippet-file", help="Path to python file defining def feature(df, **params)")
+
     return parser
 
 
@@ -175,6 +216,7 @@ def main() -> None:
         "generate-data": cmd_generate_data,
         "list-catalog": cmd_list_catalog,
         "evaluate-rule": cmd_evaluate_rule,
+        "create-indicator": cmd_create_indicator,
     }
 
     cmd_func = dispatch.get(args.command)
