@@ -46,40 +46,77 @@ class TimeSplitter:
 
         # Normalize ratios
         total_ratio = train_ratio + val_ratio + test_ratio
+        if total_ratio <= 0:
+            train_ratio, val_ratio, test_ratio = 0.70, 0.15, 0.15
+            total_ratio = 1.0
+
         r_train = train_ratio / total_ratio
         r_val = val_ratio / total_ratio
+        r_test = test_ratio / total_ratio
 
-        # Determine split points
-        train_end = int(n * r_train)
-        # Apply embargo gap between Train and Val: skip embargo_bars
-        val_start = min(n, train_end + embargo_bars)
-        val_end = min(n, val_start + int(n * r_val))
+        if n == 0:
+            empty_df = X.iloc[0:0]
+            empty_s = y.iloc[0:0]
+            return DatasetSplits(
+                X_train=empty_df,
+                y_train=empty_s,
+                X_val=None,
+                y_val=None,
+                X_test=empty_df,
+                y_test=empty_s,
+                train_indices=(0, 0),
+                val_indices=None,
+                test_indices=(0, 0),
+                embargo_bars=0,
+            )
 
-        # Apply embargo gap between Val and Test: skip embargo_bars
-        test_start = min(n, val_end + embargo_bars)
-        test_end = n
+        # Allocate target sample counts — guarantee test has at least 1 sample if n >= 2
+        n_test = max(1, int(round(n * r_test))) if n >= 2 else 1
+        n_train = max(1, int(round(n * r_train))) if n >= 2 else 1
 
-        # Train slices
-        X_train = X.iloc[:train_end]
-        y_train = y.iloc[:train_end]
+        if n_train + n_test > n:
+            n_train = max(1, n - n_test)
 
-        # Validation slices
-        if val_start < val_end:
-            X_val = X.iloc[val_start:val_end]
-            y_val = y.iloc[val_start:val_end]
-            val_idx = (val_start, val_end)
+        headroom = max(0, n - n_train - n_test)
+
+        if r_val > 0 and headroom > 0:
+            # We have headroom to allocate to validation and embargo gaps
+            # Share headroom: up to 1/3 each for emb1, val, emb2
+            max_emb = headroom // 3
+            eff_emb = min(embargo_bars, max_emb)
+            val_bars = max(0, headroom - 2 * eff_emb)
+
+            train_end = n_train
+            val_start = train_end + eff_emb
+            val_end = val_start + val_bars
+            test_start = max(val_end + eff_emb, n - n_test)
+            test_end = n
+
+            if val_start < val_end:
+                X_val = X.iloc[val_start:val_end]
+                y_val = y.iloc[val_start:val_end]
+                val_idx = (val_start, val_end)
+            else:
+                X_val, y_val, val_idx = None, None, None
+                test_start = max(train_end + min(embargo_bars, headroom), n - n_test)
+                test_end = n
         else:
+            eff_emb = min(embargo_bars, headroom)
+            train_end = n_train
+            test_start = max(train_end + eff_emb, n - n_test)
+            test_end = n
             X_val, y_val, val_idx = None, None, None
 
-        # Test slices
-        if test_start < test_end:
-            X_test = X.iloc[test_start:test_end]
-            y_test = y.iloc[test_start:test_end]
-        else:
-            # Fallback if dataset is very small
-            test_start = max(val_end, train_end)
-            X_test = X.iloc[test_start:]
-            y_test = y.iloc[test_start:]
+        # Final guarantee: test_start strictly before test_end
+        if test_start >= test_end:
+            test_start = max(0, test_end - n_test)
+        if train_end > test_start:
+            train_end = max(1, test_start)
+
+        X_train = X.iloc[:train_end]
+        y_train = y.iloc[:train_end]
+        X_test = X.iloc[test_start:test_end]
+        y_test = y.iloc[test_start:test_end]
 
         test_idx = (test_start, test_end)
 

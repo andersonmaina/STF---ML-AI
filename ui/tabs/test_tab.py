@@ -201,10 +201,40 @@ class TestTab(ctk.CTkFrame):
 
         try:
             test_X = dataset.splits.X_test
+            if test_X is None or len(test_X) == 0:
+                if dataset.splits.X_val is not None and len(dataset.splits.X_val) > 0:
+                    test_X = dataset.splits.X_val
+                    log_bus.log("backtest", "Test split empty; using validation split for backtest.", LogLevel.WARNING)
+                elif dataset.splits.X_train is not None and len(dataset.splits.X_train) > 0:
+                    test_X = dataset.splits.X_train
+                    log_bus.log("backtest", "Test split empty; using training split for in-sample backtest.", LogLevel.WARNING)
+                else:
+                    messagebox.showerror(
+                        "Backtest Error",
+                        "Dataset splits contain 0 bars. Please generate or load a dataset with at least 200 bars.",
+                    )
+                    return
+
             signals = model.predict(test_X)
 
-            test_bars = raw_df.loc[test_X.index]
-            test_outcomes = dataset.full_labeled_df.loc[test_X.index] if hasattr(dataset, "full_labeled_df") else None
+            # Match bars and outcomes to test_X index safely
+            common_idx = [idx for idx in test_X.index if idx in raw_df.index]
+            if len(common_idx) == len(test_X):
+                test_bars = raw_df.loc[common_idx]
+            else:
+                test_bars = raw_df.iloc[-len(test_X):]
+
+            if len(signals) != len(test_bars):
+                signals = signals[:len(test_bars)]
+
+            test_outcomes = None
+            if hasattr(dataset, "full_labeled_df") and dataset.full_labeled_df is not None:
+                lbl_df = dataset.full_labeled_df
+                lbl_common = [idx for idx in test_X.index if idx in lbl_df.index]
+                if len(lbl_common) == len(test_bars):
+                    test_outcomes = lbl_df.loc[lbl_common]
+                else:
+                    test_outcomes = lbl_df.iloc[-len(test_bars):]
 
             bt_engine = BacktestEngine(app_state.preset.default_backtest)
             res = bt_engine.run_backtest(

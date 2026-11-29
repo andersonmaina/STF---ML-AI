@@ -61,6 +61,21 @@ class BacktestEngine:
         equity_curve = [capital]
         trades: List[TradeRecord] = []
 
+        if n == 0:
+            metrics = PerformanceAnalyzer.calculate_metrics(
+                trades=[],
+                equity_curve=equity_curve,
+                initial_capital=capital,
+            )
+            return BacktestResult(
+                config=self.config,
+                metrics=metrics,
+                equity_curve=equity_curve,
+                trades=[],
+                experiments_count=experiment_number,
+                multiple_testing_warning="Notice: Backtest executed on 0 bars.",
+            )
+
         closes = df_bars["close"].values
         highs = df_bars["high"].values
         lows = df_bars["low"].values

@@ -41,6 +41,8 @@ class IndicatorPredictor(BaseModel):
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros(0, dtype=int)
         if self.feature_name not in X.columns:
             # If feature column is not in X, try case-insensitive or partial match
             match = [c for c in X.columns if self.feature_name.lower() in c.lower()]

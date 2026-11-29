@@ -58,6 +58,8 @@ class RandomForestModel(BaseModel):
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros(0, dtype=int)
         if SKLEARN_AVAILABLE and self._model is not None:
             return self._model.predict(X.values)
         # Fallback simple threshold
@@ -65,6 +67,8 @@ class RandomForestModel(BaseModel):
         return np.where(raw > 0, 1, -1)
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros((0, 2), dtype=float)
         if SKLEARN_AVAILABLE and self._model is not None:
             return self._model.predict_proba(X.values)
         p = 1 / (1 + np.exp(-np.dot(X.values, self._weights)))
@@ -133,11 +137,15 @@ class LogisticRegressionModel(BaseModel):
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros(0, dtype=int)
         if SKLEARN_AVAILABLE and self._model is not None:
             return self._model.predict(X.values)
         return np.ones(len(X), dtype=int)
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros((0, 2), dtype=float)
         if SKLEARN_AVAILABLE and self._model is not None:
             return self._model.predict_proba(X.values)
         return np.full((len(X), 2), 0.5)
@@ -179,11 +187,15 @@ class RidgeRegressionModel(BaseModel):
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros(0, dtype=float)
         if SKLEARN_AVAILABLE and self._model is not None:
             return self._model.predict(X.values)
         return np.zeros(len(X))
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros((0, 1), dtype=float)
         return np.zeros((len(X), 1))
 
     def get_feature_importance(self) -> Dict[str, float]:

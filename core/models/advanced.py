@@ -80,6 +80,8 @@ class XGBoostModel(BaseModel):
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros(0, dtype=int)
         if XGB_AVAILABLE and self._model is not None:
             preds_mapped = self._model.predict(X.values)
             return np.array([self._inv_label_map.get(p, p) for p in preds_mapped])
@@ -88,6 +90,8 @@ class XGBoostModel(BaseModel):
         return np.zeros(len(X), dtype=int)
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros((0, 2), dtype=float)
         if XGB_AVAILABLE and self._model is not None:
             return self._model.predict_proba(X.values)
         elif hasattr(self, "_fallback"):
@@ -150,6 +154,8 @@ class LightGBMModel(BaseModel):
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros(0, dtype=int)
         if LGB_AVAILABLE and self._model is not None:
             return self._model.predict(X.values)
         elif hasattr(self, "_fallback"):
@@ -157,6 +163,8 @@ class LightGBMModel(BaseModel):
         return np.zeros(len(X), dtype=int)
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros((0, 2), dtype=float)
         if LGB_AVAILABLE and self._model is not None:
             return self._model.predict_proba(X.values)
         elif hasattr(self, "_fallback"):
@@ -217,6 +225,8 @@ class MLPModel(BaseModel):
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros(0, dtype=int)
         if SKLEARN_NN_AVAILABLE and self._model is not None:
             return self._model.predict(X.values)
         elif hasattr(self, "_fallback"):
@@ -224,6 +234,8 @@ class MLPModel(BaseModel):
         return np.zeros(len(X), dtype=int)
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) == 0:
+            return np.zeros((0, 2), dtype=float)
         if SKLEARN_NN_AVAILABLE and self._model is not None:
             return self._model.predict_proba(X.values)
         elif hasattr(self, "_fallback"):

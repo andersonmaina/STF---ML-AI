@@ -97,6 +97,12 @@ class DatasetBuilder:
         X_clean = combined[X_all.columns]
         y_clean = combined["label"]
 
+        if len(X_clean) == 0:
+            raise ValueError(
+                "Dataset has 0 valid bars after dropping NaNs and incomplete labels. "
+                "Ensure your input dataset has enough bars (at least 200 bars recommended)."
+            )
+
         # 5. Correlation Filter
         dropped_cols = []
         if self.config.correlation_threshold and self.config.correlation_threshold < 1.0:
