@@ -47,8 +47,18 @@ class StrategyFinderApp(ctk.CTk):
         self._build_tabs()
         self._build_status_bar()
 
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
         app_state.add_listener(self._on_state_change)
         log_bus.log("ui", "Application initialized with clean theme.")
+
+    def _on_close(self):
+        """Clean shutdown handler preventing trailing Tcl callback warnings."""
+        try:
+            self.withdraw()
+            self.quit()
+            self.destroy()
+        except Exception:
+            pass
 
     def _build_header(self):
         """Clean top navigation bar (iOS / Meta style)."""
@@ -303,7 +313,12 @@ class StrategyFinderApp(ctk.CTk):
 
 def main():
     app = StrategyFinderApp()
-    app.mainloop()
+    try:
+        app.mainloop()
+    except (KeyboardInterrupt, SystemExit):
+        pass
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

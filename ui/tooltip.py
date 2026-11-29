@@ -46,11 +46,17 @@ class Tooltip:
 
     def _schedule(self, event=None):
         self._cancel()
-        self._after_id = self.widget.after(self.delay_ms, self._show)
+        try:
+            self._after_id = self.widget.after(self.delay_ms, self._show)
+        except Exception:
+            pass
 
     def _cancel(self):
         if self._after_id:
-            self.widget.after_cancel(self._after_id)
+            try:
+                self.widget.after_cancel(self._after_id)
+            except Exception:
+                pass
             self._after_id = None
 
     def _show(self):
@@ -58,14 +64,19 @@ class Tooltip:
             return
 
         try:
+            if not self.widget.winfo_exists():
+                return
             x = self.widget.winfo_rootx() + 15
             y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
         except Exception:
             return
 
-        self._tip_window = tw = tk.Toplevel(self.widget)
-        tw.wm_overrideredirect(True)
-        tw.attributes("-topmost", True)
+        try:
+            self._tip_window = tw = tk.Toplevel(self.widget)
+            tw.wm_overrideredirect(True)
+            tw.attributes("-topmost", True)
+        except Exception:
+            return
 
         # Light / Dark aware styling based on OS or appearance mode
         from ui.theme import is_dark_mode
