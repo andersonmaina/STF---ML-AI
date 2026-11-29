@@ -26,7 +26,8 @@ from core.logging import log_bus, LogLevel
 from core.models.indicator_predictor import IndicatorPredictor
 from core.config import ModelConfig
 from ui.state import app_state
-from ui.theme import COLORS, FONTS
+from ui.theme import COLORS, FONTS, is_dark_mode, get_color
+from ui.tooltip import add_tooltip
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -285,39 +286,50 @@ class RulesTab(ctk.CTkFrame):
 
     def _build_ui(self):
         # Header
-        header = ctk.CTkFrame(self, fg_color=COLORS["surface"])
-        header.pack(fill="x", padx=10, pady=(10, 0))
+        header = ctk.CTkFrame(self, fg_color=COLORS["surface"], height=52)
+        header.pack(fill="x", padx=10, pady=(10, 6))
+        header.pack_propagate(False)
 
-        ctk.CTkLabel(header, text="Rule Block Canvas", font=FONTS["title"],
-                     text_color=COLORS["text"]).pack(side="left", padx=15, pady=10)
+        ctk.CTkLabel(header, text="Visual Rule Builder", font=FONTS["title"],
+                     text_color=COLORS["text"]).pack(side="left", padx=16, pady=12)
 
-        ctk.CTkButton(header, text="Compile → IndicatorPredictor",
+        btn_compile = ctk.CTkButton(header, text="Compile to Predictor",
                       fg_color=COLORS["primary"], hover_color=COLORS["primary_hover"],
-                      font=FONTS["body_bold"],
-                      command=self._compile_to_model).pack(side="right", padx=10, pady=10)
+                      font=FONTS["small_bold"], corner_radius=6, height=30,
+                      command=self._compile_to_model)
+        btn_compile.pack(side="right", padx=(4, 16), pady=10)
+        add_tooltip(btn_compile, "Compiles active canvas blocks into an executable IndicatorPredictor and assigns it to app_state.", title="Compile Rules")
 
-        ctk.CTkButton(header, text="Clear Canvas",
-                      fg_color=COLORS["danger"],
-                      command=self._clear_canvas).pack(side="right", padx=5, pady=10)
+        btn_clear = ctk.CTkButton(header, text="Clear Canvas",
+                      fg_color=COLORS["surface_variant"], text_color=COLORS["danger"],
+                      hover_color=COLORS["danger"], font=FONTS["small_bold"],
+                      corner_radius=6, height=30,
+                      command=self._clear_canvas)
+        btn_clear.pack(side="right", padx=4, pady=10)
+        add_tooltip(btn_clear, "Removes all blocks and wire connections from the canvas.", title="Clear")
 
-        ctk.CTkButton(header, text="Export JSON",
-                      fg_color=COLORS["surface_variant"],
-                      command=self._export_json).pack(side="right", padx=5, pady=10)
+        btn_export = ctk.CTkButton(header, text="Export JSON",
+                      fg_color=COLORS["surface_variant"], text_color=COLORS["text"],
+                      hover_color=COLORS["border"], font=FONTS["small_bold"],
+                      corner_radius=6, height=30,
+                      command=self._export_json)
+        btn_export.pack(side="right", padx=4, pady=10)
+        add_tooltip(btn_export, "Serializes the visual block graph to JSON format for reuse and storage.", title="Export JSON")
 
         # Main body: sidebar | canvas | preview
         body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=10, pady=5)
+        body.pack(fill="both", expand=True, padx=10, pady=(0, 6))
 
         # ── Left sidebar: Indicator palette ───────────────────────────────
-        sidebar = ctk.CTkFrame(body, fg_color=COLORS["surface"], width=160)
-        sidebar.pack(side="left", fill="y", padx=(0, 5), pady=5)
+        sidebar = ctk.CTkFrame(body, fg_color=COLORS["surface"], border_color=COLORS["border"], border_width=1, corner_radius=8, width=170)
+        sidebar.pack(side="left", fill="y", padx=(0, 6), pady=0)
         sidebar.pack_propagate(False)
 
-        ctk.CTkLabel(sidebar, text="Indicators", font=FONTS["header"],
-                     text_color=COLORS["accent"]).pack(pady=(10, 5))
+        ctk.CTkLabel(sidebar, text="Palette", font=FONTS["header"],
+                     text_color=COLORS["text"]).pack(pady=(12, 2))
 
-        ctk.CTkLabel(sidebar, text="Double-click to add →", font=FONTS["small"],
-                     text_color=COLORS["text_muted"], wraplength=140).pack(pady=(0, 8))
+        ctk.CTkLabel(sidebar, text="Click to place block", font=FONTS["small"],
+                     text_color=COLORS["text_muted"]).pack(pady=(0, 8))
 
         self._sidebar_buttons: List[ctk.CTkButton] = []
         for ind in AVAILABLE_INDICATORS:
@@ -327,26 +339,30 @@ class RulesTab(ctk.CTkFrame):
                 font=FONTS["small"],
                 fg_color=COLORS["surface_variant"],
                 hover_color=COLORS["primary"],
-                height=28,
+                text_color=COLORS["text"],
+                corner_radius=5,
+                height=26,
                 command=lambda i=ind: self._add_block(i),
             )
-            btn.pack(fill="x", padx=8, pady=2)
+            btn.pack(fill="x", padx=10, pady=2)
+            add_tooltip(btn, f"Add {ind} block to the canvas.", title=ind)
             self._sidebar_buttons.append(btn)
 
         # ── Center: Canvas ────────────────────────────────────────────────
-        canvas_frame = ctk.CTkFrame(body, fg_color=COLORS["surface"])
-        canvas_frame.pack(side="left", fill="both", expand=True, padx=(0, 5), pady=5)
+        canvas_frame = ctk.CTkFrame(body, fg_color=COLORS["surface"], border_color=COLORS["border"], border_width=1, corner_radius=8)
+        canvas_frame.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=0)
 
-        ctk.CTkLabel(canvas_frame, text="Canvas  (drag blocks, right-click to wire/edit)",
-                     font=FONTS["small"], text_color=COLORS["text_muted"]).pack(anchor="w", padx=8, pady=(4, 0))
+        ctk.CTkLabel(canvas_frame, text="Canvas (drag blocks, right-click to edit or wire)",
+                     font=FONTS["small"], text_color=COLORS["text_muted"]).pack(anchor="w", padx=12, pady=(8, 2))
 
+        canvas_bg = "#181A20" if is_dark_mode() else "#FAFAFC"
         self.canvas = tk.Canvas(
             canvas_frame,
-            bg=COLORS["surface_variant"],
+            bg=canvas_bg,
             highlightthickness=0,
             cursor="crosshair",
         )
-        self.canvas.pack(fill="both", expand=True, padx=4, pady=4)
+        self.canvas.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
         # Scroll
         h_scroll = ctk.CTkScrollbar(canvas_frame, orientation="horizontal",
@@ -371,49 +387,50 @@ class RulesTab(ctk.CTkFrame):
         self.canvas.bind("<Button-3>",         self._on_right_click)
 
         # ── Right panel: Rule preview ─────────────────────────────────────
-        right = ctk.CTkFrame(body, fg_color=COLORS["surface"], width=260)
-        right.pack(side="right", fill="y", padx=(0, 0), pady=5)
+        right = ctk.CTkFrame(body, fg_color=COLORS["surface"], border_color=COLORS["border"], border_width=1, corner_radius=8, width=280)
+        right.pack(side="right", fill="y", padx=(0, 0), pady=0)
         right.pack_propagate(False)
 
-        ctk.CTkLabel(right, text="Rule Preview", font=FONTS["header"],
-                     text_color=COLORS["accent"]).pack(pady=(10, 4))
+        ctk.CTkLabel(right, text="Signal Rule Logic", font=FONTS["header"],
+                     text_color=COLORS["text"]).pack(anchor="w", padx=16, pady=(12, 2))
 
         self.txt_preview = ctk.CTkTextbox(right, font=FONTS["code"] if "code" in FONTS else FONTS["small"],
                                            fg_color=COLORS["surface_variant"],
                                            text_color=COLORS["text"],
                                            wrap="word",
-                                           height=140)
-        self.txt_preview.pack(fill="x", padx=8, pady=4)
+                                           height=130)
+        self.txt_preview.pack(fill="x", padx=12, pady=4)
 
-        ctk.CTkLabel(right, text="Active Blocks", font=FONTS["body_bold"],
-                     text_color=COLORS["text"]).pack(anchor="w", padx=10, pady=(10, 2))
+        ctk.CTkLabel(right, text="Canvas Elements", font=FONTS["small_bold"],
+                     text_color=COLORS["text"]).pack(anchor="w", padx=16, pady=(10, 2))
 
         self.lbl_block_count = ctk.CTkLabel(right, text="0 blocks, 0 wires",
                                              font=FONTS["small"], text_color=COLORS["text_muted"])
-        self.lbl_block_count.pack(anchor="w", padx=12)
+        self.lbl_block_count.pack(anchor="w", padx=16)
 
         # Block list
-        list_frame = ctk.CTkScrollableFrame(right, fg_color=COLORS["surface_variant"], height=200)
-        list_frame.pack(fill="x", padx=8, pady=6)
+        list_frame = ctk.CTkScrollableFrame(right, fg_color=COLORS["surface_variant"], corner_radius=6, height=190)
+        list_frame.pack(fill="x", padx=12, pady=6)
         self.block_list_frame = list_frame
 
-        ctk.CTkLabel(right, text="Compile Status", font=FONTS["body_bold"],
-                     text_color=COLORS["text"]).pack(anchor="w", padx=10, pady=(8, 2))
-        self.lbl_compile_status = ctk.CTkLabel(right, text="Not compiled.",
+        ctk.CTkLabel(right, text="Status", font=FONTS["small_bold"],
+                     text_color=COLORS["text"]).pack(anchor="w", padx=16, pady=(6, 2))
+        self.lbl_compile_status = ctk.CTkLabel(right, text="Ready.",
                                                 font=FONTS["small"],
                                                 text_color=COLORS["text_muted"],
-                                                wraplength=240)
-        self.lbl_compile_status.pack(anchor="w", padx=12, pady=(0, 10))
+                                                wraplength=250)
+        self.lbl_compile_status.pack(anchor="w", padx=16, pady=(0, 10))
 
     # ── Grid background ───────────────────────────────────────────────────
 
     def _draw_grid(self):
         """Draw subtle dot grid on the canvas."""
         self.canvas.delete("grid")
+        grid_col = get_color("border")
         for x in range(0, 2000, GRID):
             for y in range(0, 1500, GRID):
                 self.canvas.create_oval(x - 1, y - 1, x + 1, y + 1,
-                                        fill=COLORS["border"], outline="",
+                                        fill=grid_col, outline="",
                                         tags="grid")
 
     # ── Block management ─────────────────────────────────────────────────
@@ -439,9 +456,8 @@ class RulesTab(ctk.CTkFrame):
     def _draw_block(self, node: BlockNode):
         """Render a BlockNode onto the canvas."""
         x, y = node.x, node.y
-        # Colour based on indicator type
         fill_color = self._block_color(node.indicator)
-        border_col = COLORS["accent"]
+        border_col = get_color("primary")
 
         rect = self.canvas.create_rectangle(
             x, y, x + BLOCK_W, y + BLOCK_H,
@@ -457,7 +473,7 @@ class RulesTab(ctk.CTkFrame):
             x + BLOCK_W // 2, y + 14,
             text=node.indicator,
             font=("Consolas", 9, "bold"),
-            fill=COLORS["text"],
+            fill="#FFFFFF" if is_dark_mode() else "#111827",
             tags=(f"block_{node.node_id}", "block"),
         )
         # Operator + threshold
@@ -465,7 +481,7 @@ class RulesTab(ctk.CTkFrame):
             x + BLOCK_W // 2, y + 32,
             text=f"{node.operator} {node.threshold}",
             font=("Consolas", 9),
-            fill=COLORS["accent"],
+            fill=get_color("primary"),
             tags=(f"block_{node.node_id}", "block"),
         )
         # Period + join
@@ -473,7 +489,7 @@ class RulesTab(ctk.CTkFrame):
             x + BLOCK_W // 2, y + 50,
             text=f"Period={node.period}  [{node.join_op}]",
             font=("Consolas", 8),
-            fill=COLORS["text_muted"],
+            fill=get_color("text_muted"),
             tags=(f"block_{node.node_id}", "block"),
         )
         node.canvas_texts = [t1, t2, t3]
@@ -482,8 +498,8 @@ class RulesTab(ctk.CTkFrame):
         ip = self.canvas.create_oval(
             x - PORT_R, y + BLOCK_H // 2 - PORT_R,
             x + PORT_R, y + BLOCK_H // 2 + PORT_R,
-            fill=COLORS["surface_variant"],
-            outline=COLORS["accent"],
+            fill=get_color("surface_variant"),
+            outline=get_color("primary"),
             tags=(f"port_in_{node.node_id}", "port"),
         )
         node.input_port = ip
@@ -492,14 +508,15 @@ class RulesTab(ctk.CTkFrame):
         op = self.canvas.create_oval(
             x + BLOCK_W - PORT_R, y + BLOCK_H // 2 - PORT_R,
             x + BLOCK_W + PORT_R, y + BLOCK_H // 2 + PORT_R,
-            fill=COLORS["primary"],
-            outline=COLORS["accent"],
+            fill=get_color("primary"),
+            outline=get_color("primary"),
             tags=(f"port_out_{node.node_id}", "port"),
         )
         node.output_port = op
 
     def _block_color(self, indicator: str) -> str:
-        mapping = {
+        dark = is_dark_mode()
+        mapping_dark = {
             "RSI":           "#1e3a5f",
             "EMA":           "#1f3d2b",
             "SMA":           "#1f3d2b",
@@ -509,7 +526,17 @@ class RulesTab(ctk.CTkFrame):
             "Stochastic %K": "#2d1f1f",
             "ADX":           "#1f2b2d",
         }
-        return mapping.get(indicator, "#252535")
+        mapping_light = {
+            "RSI":           "#EFF6FF",
+            "EMA":           "#ECFDF5",
+            "SMA":           "#ECFDF5",
+            "MACD":          "#FAF5FF",
+            "ATR":           "#FFFBEB",
+            "Bollinger %B":  "#F0F9FF",
+            "Stochastic %K": "#FEF2F2",
+            "ADX":           "#F0FDFA",
+        }
+        return (mapping_dark if dark else mapping_light).get(indicator, "#21242C" if dark else "#F3F4F6")
 
     def _redraw_block(self, node: BlockNode):
         """Delete all canvas items for a block and redraw."""
@@ -531,7 +558,7 @@ class RulesTab(ctk.CTkFrame):
                 y2 = dst.y + BLOCK_H // 2
                 self.canvas.create_line(
                     x1, y1, x2, y2,
-                    fill=COLORS["accent"],
+                    fill=get_color("primary"),
                     width=2,
                     arrow=tk.LAST,
                     smooth=True,
@@ -592,8 +619,9 @@ class RulesTab(ctk.CTkFrame):
         node = self._node_at(cx, cy)
 
         menu = tk.Menu(self, tearoff=0,
-                       bg=COLORS["surface"], fg=COLORS["text"],
-                       activebackground=COLORS["primary"])
+                       bg=get_color("surface"), fg=get_color("text"),
+                       activebackground=get_color("primary"),
+                       activeforeground="#FFFFFF")
         if node:
             menu.add_command(label=f"✏️  Edit '{node.indicator}'",
                              command=lambda: self._edit_block(node))

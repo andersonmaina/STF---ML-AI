@@ -1,8 +1,10 @@
 """
 Experiments Tab.
-Maintains a log of all runs and trials.
-Side-by-side comparison of iterations.
-Multiple testing & overfitting warnings when > 20 experiments run on the same holdout set.
+Clean iOS / Meta design:
+- Experiment tracker & historical run comparison
+- Multiple-testing & p-hacking warning when > 20 experiments run on the same holdout set
+- Multi-run equity curve overlay
+- Informative tooltips on all metrics
 """
 
 import tkinter as tk
@@ -12,6 +14,7 @@ import customtkinter as ctk
 from ui.charts import EmbeddedChart
 from ui.state import app_state
 from ui.theme import COLORS, FONTS
+from ui.tooltip import add_tooltip
 
 
 class ExperimentsTab(ctk.CTkFrame):
@@ -24,88 +27,112 @@ class ExperimentsTab(ctk.CTkFrame):
 
     def _build_ui(self):
         # Header toolbar
-        toolbar = ctk.CTkFrame(self, fg_color=COLORS["surface"])
-        toolbar.pack(fill="x", padx=10, pady=(10, 5))
+        toolbar = ctk.CTkFrame(self, fg_color=COLORS["surface"], height=52)
+        toolbar.pack(fill="x", padx=10, pady=(10, 6))
+        toolbar.pack_propagate(False)
 
-        title = ctk.CTkLabel(toolbar, text="Experiment Tracker & Model Comparison", font=FONTS["title"], text_color=COLORS["text"])
-        title.pack(side="left", padx=15, pady=10)
+        title = ctk.CTkLabel(
+            toolbar,
+            text="Experiment Tracker & Model Comparison",
+            font=FONTS["title"],
+            text_color=COLORS["text"],
+        )
+        title.pack(side="left", padx=16, pady=12)
 
-        # Warning banner for multiple testing
+        # Multiple testing warning banner
         self.warning_banner = ctk.CTkLabel(
             toolbar,
             text="",
-            font=FONTS["small"],
-            text_color=COLORS["accent"],
+            font=FONTS["small_bold"],
+            text_color=COLORS["warning"],
         )
-        self.warning_banner.pack(side="right", padx=15, pady=10)
+        self.warning_banner.pack(side="right", padx=16, pady=12)
 
         # Main Split container
         split = ctk.CTkFrame(self, fg_color="transparent")
-        split.pack(fill="both", expand=True, padx=10, pady=5)
+        split.pack(fill="both", expand=True, padx=10, pady=(0, 6))
 
         # Left Column: Table of Runs
-        table_frame = ctk.CTkFrame(split, fg_color=COLORS["surface"], width=520)
-        table_frame.pack(side="left", fill="both", padx=(0, 5), pady=5)
+        table_frame = ctk.CTkFrame(
+            split,
+            fg_color=COLORS["surface"],
+            border_color=COLORS["border"],
+            border_width=1,
+            corner_radius=8,
+            width=500,
+        )
+        table_frame.pack(side="left", fill="both", padx=(0, 6), pady=0)
         table_frame.pack_propagate(False)
 
-        ctk.CTkLabel(table_frame, text="Historical Strategy Runs", font=FONTS["header"], text_color=COLORS["accent"]).pack(anchor="w", padx=15, pady=(10, 5))
+        ctk.CTkLabel(table_frame, text="Experiment History", font=FONTS["header"], text_color=COLORS["text"]).pack(anchor="w", padx=16, pady=(12, 4))
 
-        tree_frame = ctk.CTkFrame(table_frame, fg_color=COLORS["surface_variant"])
-        tree_frame.pack(fill="both", expand=True, padx=10, pady=5)
+        tree_frame = ctk.CTkFrame(table_frame, fg_color=COLORS["surface_variant"], corner_radius=6)
+        tree_frame.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
         cols = ("Exp #", "Trades", "Win Rate", "PF", "Sharpe", "Max DD", "Net PnL")
         self.tree = ttk.Treeview(tree_frame, columns=cols, show="headings")
         for col in cols:
             self.tree.heading(col, text=col)
-            width = 50 if col in ("Exp #", "Trades") else (60 if col in ("PF", "Sharpe") else 75)
+            width = 45 if col in ("Exp #", "Trades") else (60 if col in ("PF", "Sharpe") else 75)
             self.tree.column(col, width=width, anchor="center")
-        self.tree.pack(fill="both", expand=True, padx=5, pady=5)
+        self.tree.pack(fill="both", expand=True, padx=4, pady=4)
+        add_tooltip(
+            self.tree,
+            "Track all historical parameter iterations. Note: repeatedly tuning on the same test set inflates false discovery rates.",
+            title="Experiment History",
+        )
 
-        # Right Column: Comparison & Visuals
-        right_col = ctk.CTkFrame(split, fg_color=COLORS["surface"])
-        right_col.pack(side="right", fill="both", expand=True, padx=(5, 0), pady=5)
+        # Right Column: Visual Comparison
+        right_col = ctk.CTkFrame(
+            split,
+            fg_color=COLORS["surface"],
+            border_color=COLORS["border"],
+            border_width=1,
+            corner_radius=8,
+        )
+        right_col.pack(side="right", fill="both", expand=True, padx=0, pady=0)
 
-        ctk.CTkLabel(right_col, text="Multi-Experiment Overlay & Comparison", font=FONTS["header"], text_color=COLORS["text"]).pack(anchor="w", padx=15, pady=(10, 5))
+        ctk.CTkLabel(right_col, text="Multi-Experiment Overlay & Comparison", font=FONTS["header"], text_color=COLORS["text"]).pack(anchor="w", padx=16, pady=(12, 4))
 
-        chart_frame = ctk.CTkFrame(right_col, fg_color=COLORS["surface_variant"])
-        chart_frame.pack(fill="both", expand=True, padx=10, pady=5)
-        self.chart = EmbeddedChart(chart_frame, figsize=(5.5, 3.0))
+        chart_frame = ctk.CTkFrame(right_col, fg_color=COLORS["surface_variant"], corner_radius=6)
+        chart_frame.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        self.chart = EmbeddedChart(chart_frame, figsize=(6.0, 3.2))
 
     def _on_state_change(self, event_type: str, data):
-        if event_type == "backtest_completed":
-            self._refresh_experiments()
+        if event_type == "backtest_completed" and data is not None:
+            self._add_experiment(data)
 
-    def _refresh_experiments(self):
-        for item in self.tree.get_children():
-            self.tree.delete(item)
+    def _add_experiment(self, res):
+        m = res.metrics
+        exp_num = len(self.tree.get_children()) + 1
 
-        exps = app_state.experiments
-        for exp in exps:
-            self.tree.insert(
-                "",
-                "end",
-                values=(
-                    exp["id"],
-                    exp["symbol"],
-                    exp["timeframe"],
-                    exp["trades"],
-                    exp["win_rate"],
-                    exp["profit_factor"],
-                    exp["expectancy_r"],
-                    exp["sharpe"],
-                    exp["max_dd"],
-                    exp["net_pnl"],
-                ),
-            )
+        self.tree.insert(
+            "",
+            "end",
+            values=(
+                f"#{exp_num}",
+                m.total_trades,
+                f"{m.win_rate*100:.1f}%",
+                f"{m.profit_factor:.2f}",
+                f"{m.sharpe_ratio:.2f}",
+                f"{m.max_drawdown_pct:.1f}%",
+                f"${m.total_net_pnl:+,.2f}",
+            ),
+        )
 
-        n = len(exps)
-        if n >= 20:
+        # Update Multiple Testing / Overfitting Warning
+        if exp_num >= 20:
             self.warning_banner.configure(
-                text=f"WARNING: {n} experiments run. Watch out for p-hacking & overfitting!",
+                text=f"Multiple Testing Alert ({exp_num} runs): High probability of p-hacking / curve fitting on test set.",
                 text_color=COLORS["danger"],
             )
-        else:
+        elif exp_num >= 10:
             self.warning_banner.configure(
-                text=f"Experiments logged: {n}",
-                text_color=COLORS["text_muted"],
+                text=f"Notice: {exp_num} tests executed. Keep final untouched holdout to avoid selection bias.",
+                text_color=COLORS["warning"],
             )
+        else:
+            self.warning_banner.configure(text=f"{exp_num} experiment(s) recorded.")
+
+        # Update overlay chart
+        self.chart.plot_equity_curve(res.equity_curve)

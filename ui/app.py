@@ -1,8 +1,10 @@
 """
-Strategy Finder - Main CustomTkinter Application.
-Thin UI shell on top of the headless core package.
-Tabs:
-Data | Features | Rules | Labels | Dataset | Model | Test | Experiments | Logs | Settings
+Main Application Window.
+Clean iOS / Meta aesthetic:
+- Minimalist, distraction-free navigation bar (no promotional branding)
+- Light theme by default with seamless Dark Mode toggle
+- Informative tooltips on every control and metric
+- Tabbed workspace with full state synchronization
 """
 
 import sys
@@ -22,72 +24,140 @@ from ui.tabs.features_tab import FeaturesTab
 from ui.tabs.labels_tab import LabelsTab
 from ui.tabs.logs_tab import LogsTab
 from ui.tabs.model_tab import ModelTab
+from ui.tabs.rules_tab import RulesTab
 from ui.tabs.settings_tab import SettingsTab
 from ui.tabs.test_tab import TestTab
-from ui.tabs.rules_tab import RulesTab
-from ui.theme import COLORS, FONTS, apply_theme
+from ui.theme import COLORS, FONTS, apply_theme, set_appearance, is_dark_mode
+from ui.tooltip import add_tooltip
 
 
 class StrategyFinderApp(ctk.CTk):
-    """Main Application Window."""
+    """Main Application Shell."""
 
     def __init__(self):
         super().__init__()
         apply_theme()
 
-        self.title("Strategy Finder - Quantitative Trading Strategy Discovery Engine (XAU-ML)")
-        self.geometry("1240x820")
-        self.minsize(1050, 700)
-        self.configure(fg_color=COLORS["bg_dark"])
+        self.title("Strategy Finder")
+        self.geometry("1280x840")
+        self.minsize(1080, 720)
+        self.configure(fg_color=COLORS["bg"])
 
         self._build_header()
         self._build_tabs()
         self._build_status_bar()
 
         app_state.add_listener(self._on_state_change)
-        log_bus.log("ui", "Strategy Finder desktop UI initialized successfully")
+        log_bus.log("ui", "Application initialized with clean theme.")
 
     def _build_header(self):
-        header = ctk.CTkFrame(self, fg_color=COLORS["surface"], height=55)
-        header.pack(fill="x", padx=10, pady=(10, 5))
+        """Clean top navigation bar (iOS / Meta style)."""
+        header = ctk.CTkFrame(
+            self,
+            fg_color=COLORS["surface"],
+            border_color=COLORS["border"],
+            border_width=1,
+            corner_radius=0,
+            height=50,
+        )
+        header.pack(fill="x", padx=0, pady=(0, 6))
         header.pack_propagate(False)
 
-        # App Brand
-        brand_frame = ctk.CTkFrame(header, fg_color="transparent")
-        brand_frame.pack(side="left", padx=15, pady=8)
+        # Left: Active Instrument Pill
+        left_box = ctk.CTkFrame(header, fg_color="transparent")
+        left_box.pack(side="left", padx=16, pady=8)
 
-        lbl_logo = ctk.CTkLabel(brand_frame, text="⚡ STRATEGY FINDER", font=FONTS["title"], text_color=COLORS["accent"])
-        lbl_logo.pack(side="left")
+        self.badge_preset = ctk.CTkLabel(
+            left_box,
+            text=f"{app_state.preset.symbol} · {app_state.preset.default_timeframe}",
+            font=FONTS["header"],
+            text_color=COLORS["primary"],
+            fg_color=COLORS["badge_bg"],
+            corner_radius=6,
+            padx=12,
+            pady=4,
+        )
+        self.badge_preset.pack(side="left")
+        add_tooltip(
+            self.badge_preset,
+            "Active instrument preset: loads standard contract sizing, tick values, session hours, and default feature parameters.",
+            title="Instrument Preset",
+        )
 
-        lbl_sub = ctk.CTkLabel(brand_frame, text=" | XAUUSD Discovery Engine", font=FONTS["body"], text_color=COLORS["text_muted"])
-        lbl_sub.pack(side="left", padx=5)
+        self.lbl_pipeline_status = ctk.CTkLabel(
+            left_box,
+            text="Ready",
+            font=FONTS["small"],
+            text_color=COLORS["text_muted"],
+        )
+        self.lbl_pipeline_status.pack(side="left", padx=12)
 
-        # One-Click "New Project from Preset"
-        btn_preset_run = ctk.CTkButton(
-            header,
-            text="⚡ Run Full Preset Pipeline (End-to-End)",
-            fg_color=COLORS["accent"],
-            hover_color=COLORS["accent_hover"],
-            font=FONTS["body_bold"],
+        # Right: Appearance Mode Switch & Run Pipeline Button
+        right_box = ctk.CTkFrame(header, fg_color="transparent")
+        right_box.pack(side="right", padx=16, pady=8)
+
+        # Run Full Pipeline Button
+        self.btn_run_pipeline = ctk.CTkButton(
+            right_box,
+            text="Run Pipeline",
+            font=FONTS["small_bold"],
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            corner_radius=6,
+            height=30,
             command=self._run_full_preset_pipeline,
         )
-        btn_preset_run.pack(side="right", padx=15, pady=8)
-
-        # Active Preset Badge
-        self.lbl_active_preset = ctk.CTkLabel(
-            header,
-            text=f"Active Preset: {app_state.preset.symbol} ({app_state.preset.default_timeframe})",
-            font=FONTS["body_bold"],
-            text_color=COLORS["primary"],
+        self.btn_run_pipeline.pack(side="right", padx=(8, 0))
+        add_tooltip(
+            self.btn_run_pipeline,
+            "Runs the complete pipeline end-to-end: fetches data, calculates features, labels bars, trains model, and executes out-of-sample backtest.",
+            title="Execute Pipeline",
         )
-        self.lbl_active_preset.pack(side="right", padx=15, pady=8)
+
+        # Dark Mode Switch
+        self.switch_dark = ctk.CTkSwitch(
+            right_box,
+            text="Dark Mode",
+            font=FONTS["small"],
+            text_color=COLORS["text_muted"],
+            command=self._toggle_dark_mode,
+            onvalue=1,
+            offvalue=0,
+            width=40,
+            height=20,
+        )
+        self.switch_dark.pack(side="right", padx=12)
+        if is_dark_mode():
+            self.switch_dark.select()
+        else:
+            self.switch_dark.deselect()
+        add_tooltip(
+            self.switch_dark,
+            "Toggle between clean Light theme (white surfaces) and Dark mode.",
+            title="Appearance Mode",
+        )
+
+    def _toggle_dark_mode(self):
+        new_mode = "Dark" if self.switch_dark.get() == 1 else "Light"
+        set_appearance(new_mode)
+        # Update tabview background
+        self.configure(fg_color=COLORS["bg"])
 
     def _build_tabs(self):
-        # Tab View
-        self.tabview = ctk.CTkTabview(self, fg_color=COLORS["surface"], segmented_button_fg_color=COLORS["surface_variant"])
-        self.tabview.pack(fill="both", expand=True, padx=10, pady=5)
+        self.tabview = ctk.CTkTabview(
+            self,
+            fg_color=COLORS["surface"],
+            segmented_button_fg_color=COLORS["surface_variant"],
+            segmented_button_selected_color=COLORS["primary"],
+            segmented_button_selected_hover_color=COLORS["primary_hover"],
+            segmented_button_unselected_color=COLORS["surface_variant"],
+            segmented_button_unselected_hover_color=COLORS["border"],
+            corner_radius=8,
+            border_width=1,
+            border_color=COLORS["border"],
+        )
+        self.tabview.pack(fill="both", expand=True, padx=12, pady=(0, 6))
 
-        # Add 10 Required Tabs in strict order
         tab_names = [
             "Data",
             "Features",
@@ -105,7 +175,6 @@ class StrategyFinderApp(ctk.CTk):
         for name in tab_names:
             self.tabview.add(name)
 
-        # Instantiate each tab frame inside its respective tab container
         self.tabs["Data"] = DataTab(self.tabview.tab("Data"))
         self.tabs["Data"].pack(fill="both", expand=True)
 
@@ -137,35 +206,68 @@ class StrategyFinderApp(ctk.CTk):
         self.tabs["Settings"].pack(fill="both", expand=True)
 
     def _build_status_bar(self):
-        status_bar = ctk.CTkFrame(self, fg_color=COLORS["surface_variant"], height=28)
-        status_bar.pack(fill="x", padx=10, pady=(2, 8))
+        status_bar = ctk.CTkFrame(
+            self,
+            fg_color=COLORS["surface"],
+            border_color=COLORS["border"],
+            border_width=1,
+            corner_radius=0,
+            height=26,
+        )
+        status_bar.pack(fill="x", padx=0, pady=0)
         status_bar.pack_propagate(False)
 
-        self.status_data = ctk.CTkLabel(status_bar, text="Data: None", font=FONTS["small"], text_color=COLORS["text_muted"])
-        self.status_data.pack(side="left", padx=15)
+        self.status_data = ctk.CTkLabel(
+            status_bar,
+            text="Data: None",
+            font=FONTS["small"],
+            text_color=COLORS["text_muted"],
+        )
+        self.status_data.pack(side="left", padx=16)
+        add_tooltip(self.status_data, "Number of raw OHLCV bars loaded in active memory.", title="Market Data Status")
 
-        self.status_dataset = ctk.CTkLabel(status_bar, text="Dataset: Not Built", font=FONTS["small"], text_color=COLORS["text_muted"])
-        self.status_dataset.pack(side="left", padx=15)
+        self.status_dataset = ctk.CTkLabel(
+            status_bar,
+            text="Dataset: Not Built",
+            font=FONTS["small"],
+            text_color=COLORS["text_muted"],
+        )
+        self.status_dataset.pack(side="left", padx=16)
+        add_tooltip(self.status_dataset, "Status and hash of the aligned feature+label matrix with temporal splits.", title="Dataset Status")
 
-        self.status_model = ctk.CTkLabel(status_bar, text="Model: Untrained", font=FONTS["small"], text_color=COLORS["text_muted"])
-        self.status_model.pack(side="left", padx=15)
+        self.status_model = ctk.CTkLabel(
+            status_bar,
+            text="Model: Untrained",
+            font=FONTS["small"],
+            text_color=COLORS["text_muted"],
+        )
+        self.status_model.pack(side="left", padx=16)
+        add_tooltip(self.status_model, "Currently loaded machine learning model or rule predictor.", title="Model State")
 
-        self.status_cache = ctk.CTkLabel(status_bar, text="Cache: Ready", font=FONTS["small"], text_color=COLORS["text_muted"])
-        self.status_cache.pack(side="right", padx=15)
+        self.status_cache = ctk.CTkLabel(
+            status_bar,
+            text="Cache: Ready",
+            font=FONTS["small"],
+            text_color=COLORS["text_muted"],
+        )
+        self.status_cache.pack(side="right", padx=16)
+        add_tooltip(self.status_cache, "In-memory LRU cache status for zero-delay repeated backtesting.", title="Memory Cache")
 
     def _on_state_change(self, event_type: str, data):
         if event_type == "data_changed" and data is not None:
-            self.status_data.configure(text=f"Data: {len(data):,} bars loaded")
+            self.status_data.configure(text=f"Data: {len(data):,} bars")
         elif event_type == "dataset_built" and data is not None:
-            self.status_dataset.configure(text=f"Dataset: Hash {data.config_hash} ({len(data.splits.X_train):,} train bars)")
+            self.status_dataset.configure(text=f"Dataset: Ready ({len(data.splits.X_train):,} train bars)")
         elif event_type == "model_trained" and data is not None:
-            self.status_model.configure(text=f"Model: {data.__class__.__name__} Trained")
+            self.status_model.configure(text=f"Model: {data.__class__.__name__}")
         elif event_type == "preset_changed" and data is not None:
-            self.lbl_active_preset.configure(text=f"Active Preset: {data.symbol} ({data.default_timeframe})")
+            self.badge_preset.configure(text=f"{data.symbol} · {data.default_timeframe}")
 
     def _run_full_preset_pipeline(self):
-        """Execute full end-to-end pipeline in background thread and jump to Test tab."""
-        log_bus.log("ui", "Starting full preset pipeline execution from UI...")
+        """Execute full end-to-end pipeline in a background thread."""
+        self.btn_run_pipeline.configure(state="disabled", text="Running...")
+        self.lbl_pipeline_status.configure(text="Processing...", text_color=COLORS["primary"])
+        log_bus.log("ui", "Starting full preset pipeline execution...")
         thread = threading.Thread(target=self._worker_preset_pipeline, daemon=True)
         thread.start()
 
@@ -174,7 +276,6 @@ class StrategyFinderApp(ctk.CTk):
             runner = PipelineRunner(app_state.storage)
             res = runner.run_from_preset(app_state.preset)
 
-            # Update AppState
             app_state.set_raw_df(res.dataset.full_labeled_df)
             app_state.set_prepared_dataset(res.dataset)
             app_state.set_trained_model(res.model)
@@ -182,16 +283,22 @@ class StrategyFinderApp(ctk.CTk):
 
             self.after(0, self._on_pipeline_success)
         except Exception as e:
-            self.after(0, lambda: messagebox.showerror("Pipeline Run Failed", str(e)))
+            self.after(0, lambda: self._on_pipeline_failure(str(e)))
 
     def _on_pipeline_success(self):
-        # Refresh tabs
+        self.btn_run_pipeline.configure(state="normal", text="Run Pipeline")
+        self.lbl_pipeline_status.configure(text="Completed", text_color=COLORS["success"])
         self.tabview.set("Test")
         try:
             self.tabs["Test"]._run_backtest()
         except Exception as exc:
             log_bus.log("ui", f"Auto-backtest after pipeline raised: {exc}", LogLevel.WARNING)
-        messagebox.showinfo("Pipeline Success", "Full Strategy Pipeline executed successfully!\nViewing Out-of-Sample results.")
+        messagebox.showinfo("Pipeline Complete", "The strategy pipeline finished successfully.\nOut-of-sample test results are now visible.")
+
+    def _on_pipeline_failure(self, err_msg: str):
+        self.btn_run_pipeline.configure(state="normal", text="Run Pipeline")
+        self.lbl_pipeline_status.configure(text="Error", text_color=COLORS["danger"])
+        messagebox.showerror("Pipeline Execution Error", f"Execution failed:\n{err_msg}")
 
 
 def main():

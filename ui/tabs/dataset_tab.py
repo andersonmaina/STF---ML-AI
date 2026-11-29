@@ -1,13 +1,13 @@
 """
 Dataset Builder Tab.
-Allows:
-- Feature checklist selection
-- Time-ordered split configuration (Train / Validation / Test ratios)
-- Embargo gap slider (preventing overlap leakage)
-- Feature scaling options (Robust, Standard, MinMax)
-- Collinearity correlation filter threshold
-- "Build Dataset" execution button
-- Summary cards and prepared dataset inspection table
+Clean iOS / Meta design:
+- Feature checklist selection with category groupings
+- Chronological train/validation/test split ratios
+- Embargo gap configuration (lookahead prevention)
+- Scaler selection (Robust, Standard, MinMax) fit only on train split
+- Pairwise collinearity threshold filter
+- Embedded correlation matrix heatmap
+- Informative tooltips on all controls
 """
 
 import threading
@@ -23,6 +23,7 @@ from core.logging import log_bus, LogLevel
 from ui.charts import EmbeddedChart
 from ui.state import app_state
 from ui.theme import COLORS, FONTS
+from ui.tooltip import add_tooltip
 
 
 class DatasetTab(ctk.CTkFrame):
@@ -36,204 +37,211 @@ class DatasetTab(ctk.CTkFrame):
 
     def _build_ui(self):
         # Header toolbar
-        toolbar = ctk.CTkFrame(self, fg_color=COLORS["surface"])
-        toolbar.pack(fill="x", padx=10, pady=(10, 5))
+        toolbar = ctk.CTkFrame(self, fg_color=COLORS["surface"], height=52)
+        toolbar.pack(fill="x", padx=10, pady=(10, 6))
+        toolbar.pack_propagate(False)
 
-        title = ctk.CTkLabel(toolbar, text="Dataset Assembly & Time-Ordered Splits", font=FONTS["title"], text_color=COLORS["text"])
-        title.pack(side="left", padx=15, pady=10)
+        title = ctk.CTkLabel(
+            toolbar,
+            text="Dataset Assembly & Splits",
+            font=FONTS["title"],
+            text_color=COLORS["text"],
+        )
+        title.pack(side="left", padx=16, pady=12)
 
         self.btn_build = ctk.CTkButton(
             toolbar,
             text="Build Dataset (Leakage-Free)",
             fg_color=COLORS["primary"],
             hover_color=COLORS["primary_hover"],
-            font=FONTS["body_bold"],
+            font=FONTS["small_bold"],
+            corner_radius=6,
+            height=30,
             command=self._build_dataset,
         )
-        self.btn_build.pack(side="right", padx=15, pady=10)
+        self.btn_build.pack(side="right", padx=16, pady=10)
+        add_tooltip(
+            self.btn_build,
+            "Aligns selected features with forward labels, applies time-ordered train/val/test splits, fits scaler strictly on train, and drops redundant collinear features.",
+            title="Assemble Dataset",
+        )
 
         # Main Split
         split = ctk.CTkFrame(self, fg_color="transparent")
-        split.pack(fill="both", expand=True, padx=10, pady=5)
+        split.pack(fill="both", expand=True, padx=10, pady=(0, 6))
 
         # Left Column: Features Checklist & Split Parameters
-        left_col = ctk.CTkFrame(split, fg_color=COLORS["surface"], width=460)
-        left_col.pack(side="left", fill="both", padx=(0, 5), pady=5)
+        left_col = ctk.CTkFrame(
+            split,
+            fg_color=COLORS["surface"],
+            border_color=COLORS["border"],
+            border_width=1,
+            corner_radius=8,
+            width=430,
+        )
+        left_col.pack(side="left", fill="both", padx=(0, 6), pady=0)
         left_col.pack_propagate(False)
 
-        ctk.CTkLabel(left_col, text="Select Features to Include", font=FONTS["header"], text_color=COLORS["accent"]).pack(anchor="w", padx=15, pady=(10, 5))
+        ctk.CTkLabel(left_col, text="Feature Matrix Checklist", font=FONTS["header"], text_color=COLORS["text"]).pack(anchor="w", padx=16, pady=(12, 4))
 
         # Scrollable checklist for features
-        self.scroll_features = ctk.CTkScrollableFrame(left_col, fg_color=COLORS["surface_variant"], height=160)
-        self.scroll_features.pack(fill="x", padx=15, pady=5)
+        self.scroll_features = ctk.CTkScrollableFrame(left_col, fg_color=COLORS["surface_variant"], corner_radius=6, height=160)
+        self.scroll_features.pack(fill="x", padx=16, pady=4)
+        add_tooltip(self.scroll_features, "Check features to include in the training dataset X matrix.", title="Feature Selection")
 
         # Split Parameters Box
-        ctk.CTkLabel(left_col, text="Chronological Splits & Embargo", font=FONTS["header"], text_color=COLORS["accent"]).pack(anchor="w", padx=15, pady=(10, 5))
+        ctk.CTkLabel(left_col, text="Chronological Splits & Embargo", font=FONTS["header"], text_color=COLORS["text"]).pack(anchor="w", padx=16, pady=(10, 4))
 
-        params_box = ctk.CTkFrame(left_col, fg_color=COLORS["surface_variant"])
-        params_box.pack(fill="x", padx=15, pady=5)
+        params_box = ctk.CTkFrame(left_col, fg_color=COLORS["surface_variant"], corner_radius=6)
+        params_box.pack(fill="x", padx=16, pady=4)
 
         # Train Ratio
-        ctk.CTkLabel(params_box, text="Train Ratio:").grid(row=0, column=0, sticky="w", padx=10, pady=4)
+        ctk.CTkLabel(params_box, text="Train Ratio:", font=FONTS["small"]).grid(row=0, column=0, sticky="w", padx=12, pady=4)
         self.entry_train_ratio = ctk.CTkEntry(params_box, width=80)
         self.entry_train_ratio.insert(0, "0.70")
-        self.entry_train_ratio.grid(row=0, column=1, sticky="w", padx=10, pady=4)
+        self.entry_train_ratio.grid(row=0, column=1, sticky="w", padx=12, pady=4)
+        add_tooltip(self.entry_train_ratio, "Proportion of oldest chronological bars reserved strictly for training (default 0.70).", title="Train Split Ratio")
 
         # Validation Ratio
-        ctk.CTkLabel(params_box, text="Val Ratio:").grid(row=1, column=0, sticky="w", padx=10, pady=4)
+        ctk.CTkLabel(params_box, text="Validation Ratio:", font=FONTS["small"]).grid(row=1, column=0, sticky="w", padx=12, pady=4)
         self.entry_val_ratio = ctk.CTkEntry(params_box, width=80)
         self.entry_val_ratio.insert(0, "0.15")
-        self.entry_val_ratio.grid(row=1, column=1, sticky="w", padx=10, pady=4)
+        self.entry_val_ratio.grid(row=1, column=1, sticky="w", padx=12, pady=4)
+        add_tooltip(self.entry_val_ratio, "Proportion of bars reserved for hyperparameter tuning & validation (default 0.15).", title="Validation Split Ratio")
 
         # Embargo Bars
-        ctk.CTkLabel(params_box, text="Embargo Gap (Bars):").grid(row=2, column=0, sticky="w", padx=10, pady=4)
+        ctk.CTkLabel(params_box, text="Embargo Gap (Bars):", font=FONTS["small"]).grid(row=2, column=0, sticky="w", padx=12, pady=4)
         self.entry_embargo = ctk.CTkEntry(params_box, width=80)
         self.entry_embargo.insert(0, "50")
-        self.entry_embargo.grid(row=2, column=1, sticky="w", padx=10, pady=4)
+        self.entry_embargo.grid(row=2, column=1, sticky="w", padx=12, pady=4)
+        add_tooltip(self.entry_embargo, "Bars purged between train, validation, and test splits to prevent multi-bar label overlap leakage.", title="Embargo Gap")
 
-        # Feature Scaler
-        ctk.CTkLabel(params_box, text="Scaler (Train only):").grid(row=3, column=0, sticky="w", padx=10, pady=4)
-        self.combo_scaler = ctk.CTkComboBox(params_box, values=["robust", "standard", "minmax"])
+        # Scaler
+        ctk.CTkLabel(params_box, text="Feature Scaler:", font=FONTS["small"]).grid(row=3, column=0, sticky="w", padx=12, pady=4)
+        self.combo_scaler = ctk.CTkComboBox(params_box, values=["robust", "standard", "minmax", "none"], width=120)
         self.combo_scaler.set("robust")
-        self.combo_scaler.grid(row=3, column=1, sticky="w", padx=10, pady=4)
+        self.combo_scaler.grid(row=3, column=1, sticky="w", padx=12, pady=4)
+        add_tooltip(self.combo_scaler, "Robust scaler uses median and IQR, preventing outlier distortion and fit strictly on train split.", title="Feature Scaler")
 
         # Correlation Threshold
-        ctk.CTkLabel(params_box, text="Collinear Filter:").grid(row=4, column=0, sticky="w", padx=10, pady=4)
-        self.entry_corr = ctk.CTkEntry(params_box, width=80)
-        self.entry_corr.insert(0, "0.95")
-        self.entry_corr.grid(row=4, column=1, sticky="w", padx=10, pady=4)
+        ctk.CTkLabel(params_box, text="Max Correlation:", font=FONTS["small"]).grid(row=4, column=0, sticky="w", padx=12, pady=4)
+        self.entry_corr_th = ctk.CTkEntry(params_box, width=80)
+        self.entry_corr_th.insert(0, "0.85")
+        self.entry_corr_th.grid(row=4, column=1, sticky="w", padx=12, pady=4)
+        add_tooltip(self.entry_corr_th, "Features with absolute pairwise correlation above this threshold are automatically pruned.", title="Collinearity Pruning")
 
-        # Right Column: Split Breakdown & Table Preview
-        right_col = ctk.CTkFrame(split, fg_color=COLORS["surface"])
-        right_col.pack(side="right", fill="both", expand=True, padx=(5, 0), pady=5)
+        # Right Column: Summary Cards & Correlation Heatmap
+        right_col = ctk.CTkFrame(
+            split,
+            fg_color=COLORS["surface"],
+            border_color=COLORS["border"],
+            border_width=1,
+            corner_radius=8,
+        )
+        right_col.pack(side="right", fill="both", expand=True, padx=0, pady=0)
 
-        ctk.CTkLabel(right_col, text="Prepared Dataset Summary", font=FONTS["header"], text_color=COLORS["text"]).pack(anchor="w", padx=15, pady=(10, 5))
+        ctk.CTkLabel(right_col, text="Dataset Configuration Summary", font=FONTS["header"], text_color=COLORS["text"]).pack(anchor="w", padx=16, pady=(12, 4))
 
-        # Cards for split sizes
-        cards = ctk.CTkFrame(right_col, fg_color="transparent")
-        cards.pack(fill="x", padx=10, pady=5)
+        # Dataset Stats Cards
+        cards_frame = ctk.CTkFrame(right_col, fg_color="transparent")
+        cards_frame.pack(fill="x", padx=12, pady=4)
 
-        self.card_train = self._create_card(cards, "Train Bars", "0")
+        self.card_train = self._create_card(cards_frame, "Training Set", "0 bars", "0 features")
         self.card_train.pack(side="left", fill="x", expand=True, padx=4)
 
-        self.card_embargo = self._create_card(cards, "Embargo Gap", "50")
-        self.card_embargo.pack(side="left", fill="x", expand=True, padx=4)
-
-        self.card_val = self._create_card(cards, "Validation Bars", "0")
+        self.card_val = self._create_card(cards_frame, "Validation Set", "0 bars", "Purged: 0")
         self.card_val.pack(side="left", fill="x", expand=True, padx=4)
 
-        self.card_test = self._create_card(cards, "Test (OOS) Bars", "0")
+        self.card_test = self._create_card(cards_frame, "Test Set (OOS)", "0 bars", "Untouched")
         self.card_test.pack(side="left", fill="x", expand=True, padx=4)
 
-        # Hash and metadata
-        self.lbl_hash = ctk.CTkLabel(right_col, text="Dataset Hash: Not Built Yet", font=FONTS["small"], text_color=COLORS["text_muted"])
-        self.lbl_hash.pack(anchor="w", padx=15, pady=2)
+        # Embedded Correlation Heatmap Chart
+        chart_frame = ctk.CTkFrame(right_col, fg_color=COLORS["surface_variant"], corner_radius=6)
+        chart_frame.pack(fill="both", expand=True, padx=12, pady=(4, 12))
+        self.chart = EmbeddedChart(chart_frame, figsize=(6.5, 3.2))
 
-        # Embedded Correlation Heatmap
-        chart_frame = ctk.CTkFrame(right_col, fg_color=COLORS["surface_variant"], height=180)
-        chart_frame.pack(fill="x", padx=10, pady=5)
-        chart_frame.pack_propagate(False)
-        self.chart = EmbeddedChart(chart_frame, figsize=(5.5, 2.2))
-
-        # Features Preview Table
-        ctk.CTkLabel(right_col, text="Scaled Features Preview (X_train)", font=FONTS["body_bold"]).pack(anchor="w", padx=15, pady=(10, 2))
-
-        table_frame = ctk.CTkFrame(right_col, fg_color=COLORS["surface_variant"])
-        table_frame.pack(fill="both", expand=True, padx=10, pady=5)
-
-        self.tree = ttk.Treeview(table_frame, show="headings")
-        self.tree.pack(fill="both", expand=True, padx=5, pady=5)
-
-    def _create_card(self, parent, title: str, value: str):
-        card = ctk.CTkFrame(parent, fg_color=COLORS["surface_variant"])
-        ctk.CTkLabel(card, text=title, font=FONTS["small"], text_color=COLORS["text_muted"]).pack(pady=(6, 1))
-        lbl = ctk.CTkLabel(card, text=value, font=FONTS["header"], text_color=COLORS["accent"])
-        lbl.pack(pady=(0, 6))
-        card.lbl_val = lbl
+    def _create_card(self, parent, title: str, main_val: str, sub_val: str):
+        card = ctk.CTkFrame(parent, fg_color=COLORS["surface_variant"], corner_radius=6)
+        ctk.CTkLabel(card, text=title, font=FONTS["small"], text_color=COLORS["text_muted"]).pack(pady=(8, 1))
+        lbl_val = ctk.CTkLabel(card, text=main_val, font=FONTS["header"], text_color=COLORS["primary"])
+        lbl_val.pack(pady=(0, 2))
+        lbl_sub = ctk.CTkLabel(card, text=sub_val, font=FONTS["small"], text_color=COLORS["text_muted"])
+        lbl_sub.pack(pady=(0, 8))
+        card.lbl_val = lbl_val
+        card.lbl_sub = lbl_sub
         return card
 
     def _populate_features(self):
-        for widget in self.scroll_features.winfo_children():
-            widget.destroy()
-
+        default_selected = {"rsi", "atr", "ema_20", "returns", "candle_body", "hour_of_day"}
         specs = feature_registry.list_specs()
-        default_names = {f.name for f in app_state.preset.default_features}
 
-        self._check_vars = {}
         for spec in specs:
-            var = ctk.BooleanVar(value=(spec.name in default_names))
+            var = ctk.BooleanVar(value=(spec.name in default_selected))
+            chk = ctk.CTkCheckBox(self.scroll_features, text=f"{spec.name} ({spec.category})", variable=var, font=FONTS["small"])
+            chk.pack(anchor="w", padx=10, pady=2)
             self._check_vars[spec.name] = var
-            cb = ctk.CTkCheckBox(self.scroll_features, text=f"{spec.name} ({spec.category})", variable=var)
-            cb.pack(anchor="w", padx=5, pady=3)
 
     def _build_dataset(self):
-        df = app_state.raw_df
-        if df is None or df.empty:
-            messagebox.showwarning("Notice", "Please load or generate data in the Data tab first.")
+        raw_df = app_state.raw_df
+        if raw_df is None:
+            messagebox.showwarning("Notice", "Please load market data in the Data tab first.")
             return
 
-        selected_feats = [name for name, var in self._check_vars.items() if var.get()]
-        if not selected_feats:
-            messagebox.showerror("Error", "Please select at least one feature.")
+        selected_features = [name for name, var in self._check_vars.items() if var.get()]
+        if not selected_features:
+            messagebox.showwarning("Notice", "Select at least one feature to include in the dataset.")
             return
+
+        self.btn_build.configure(state="disabled", text="Assembling...")
 
         try:
-            self.btn_build.configure(state="disabled", text="Building Dataset...")
+            tr_ratio = float(self.entry_train_ratio.get())
+            val_ratio = float(self.entry_val_ratio.get())
+            embargo = int(self.entry_embargo.get())
+            scaler = self.combo_scaler.get()
+            corr_th = float(self.entry_corr_th.get())
 
-            feat_configs = [FeatureConfig(name=name, params={}) for name in selected_feats]
-            train_r = float(self.entry_train_ratio.get())
-            val_r = float(self.entry_val_ratio.get())
-            emb = int(self.entry_embargo.get())
-            scaler_t = self.combo_scaler.get()
-            corr_th = float(self.entry_corr.get())
+            feat_configs = [FeatureConfig(name=f) for f in selected_features]
 
             ds_config = DatasetConfig(
                 features=feat_configs,
                 label=app_state.preset.default_label,
-                split_type=SplitType.RATIO,
-                train_ratio=train_r,
-                val_ratio=val_r,
-                test_ratio=1.0 - train_r - val_r,
-                embargo_bars=emb,
-                scale_features=True,
-                scaler_type=scaler_t,
+                train_ratio=tr_ratio,
+                val_ratio=val_ratio,
+                test_ratio=1.0 - tr_ratio - val_ratio,
+                embargo_bars=embargo,
+                scaler=scaler if scaler != "none" else None,
                 correlation_threshold=corr_th,
             )
 
             builder = DatasetBuilder(ds_config)
-            prepared = builder.build(df)
+            prepared = builder.build(raw_df)
             app_state.set_prepared_dataset(prepared)
 
-            # Update UI Cards
-            splits = prepared.splits
-            self.card_train.lbl_val.configure(text=f"{len(splits.X_train):,}")
-            self.card_embargo.lbl_val.configure(text=f"{splits.embargo_bars}")
-            self.card_val.lbl_val.configure(text=f"{len(splits.X_val):,}" if splits.X_val is not None else "0")
-            self.card_test.lbl_val.configure(text=f"{len(splits.X_test):,}")
-            self.lbl_hash.configure(text=f"Dataset Config Hash: {prepared.config_hash} | Features: {len(prepared.feature_names)}")
+            # Update UI cards
+            n_tr = len(prepared.splits.X_train)
+            n_val = len(prepared.splits.X_val) if prepared.splits.X_val is not None else 0
+            n_te = len(prepared.splits.X_test)
+            n_cols = len(prepared.feature_names)
+
+            self.card_train.lbl_val.configure(text=f"{n_tr:,} bars")
+            self.card_train.lbl_sub.configure(text=f"{n_cols} active features")
+
+            self.card_val.lbl_val.configure(text=f"{n_val:,} bars")
+            self.card_val.lbl_sub.configure(text=f"Purged: {embargo} bars")
+
+            self.card_test.lbl_val.configure(text=f"{n_te:,} bars")
+            self.card_test.lbl_sub.configure(text="Untouched holdout")
 
             # Plot Correlation Heatmap
-            self.chart.plot_correlation_heatmap(splits.X_train.corr())
+            corr_df = prepared.splits.X_train.corr()
+            self.chart.plot_correlation_heatmap(corr_df)
 
-            # Update preview table
-            self.tree.delete(*self.tree.get_children())
-            display_cols = list(splits.X_train.columns[:6])
-            self.tree["columns"] = ["Timestamp"] + display_cols
-            self.tree.heading("Timestamp", text="Timestamp")
-            self.tree.column("Timestamp", width=130)
-
-            for col in display_cols:
-                self.tree.heading(col, text=col)
-                self.tree.column(col, width=100, anchor="center")
-
-            for ts, row in splits.X_train.head(15).iterrows():
-                ts_str = ts.strftime("%Y-%m-%d %H:%M") if hasattr(ts, "strftime") else str(ts)
-                vals = [ts_str] + [f"{row[c]:.3f}" for c in display_cols]
-                self.tree.insert("", "end", values=vals)
-
-            messagebox.showinfo("Success", f"Dataset built successfully! Config Hash: {prepared.config_hash}")
-
+            messagebox.showinfo(
+                "Dataset Ready",
+                f"Dataset assembled successfully!\n\nTrain: {n_tr:,} bars\nValidation: {n_val:,} bars\nTest: {n_te:,} bars\nFeatures: {n_cols} columns\nHash: {prepared.config_hash[:10]}",
+            )
         except Exception as e:
-            messagebox.showerror("Build Error", f"Failed to build dataset: {e}")
+            messagebox.showerror("Build Error", f"Dataset build failed: {e}")
         finally:
             self.btn_build.configure(state="normal", text="Build Dataset (Leakage-Free)")

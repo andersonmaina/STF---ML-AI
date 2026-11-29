@@ -93,12 +93,12 @@ def test_cli_create_indicator_command(temp_plugins_dir):
 
 
 def test_ui_app_tabs_instantiation():
-    """Verify that StrategyFinderApp and all 9 tabs instantiate without errors."""
+    """Verify that StrategyFinderApp and all 10 tabs instantiate without errors."""
     from ui.app import StrategyFinderApp
     app = StrategyFinderApp()
     try:
-        assert len(app.tabs) == 9
-        for tab_name in ("Data", "Features", "Labels", "Dataset", "Model", "Test", "Experiments", "Logs", "Settings"):
+        assert len(app.tabs) == 10
+        for tab_name in ("Data", "Features", "Rules", "Labels", "Dataset", "Model", "Test", "Experiments", "Logs", "Settings"):
             assert tab_name in app.tabs
             assert app.tabs[tab_name] is not None
         app.update_idletasks()
