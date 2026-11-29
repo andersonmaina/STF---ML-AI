@@ -32,6 +32,7 @@ class AppState:
         self.storage = DataStorage()
         self.preset: InstrumentPreset = preset_manager.load_preset("XAUUSD")
         self.raw_df: Optional[pd.DataFrame] = None
+        self.labeled_outcomes: Optional[pd.DataFrame] = None
         self.prepared_dataset: Optional[PreparedDataset] = None
         self.trained_model: Optional[BaseModel] = None
         self.backtest_result: Optional[BacktestResult] = None
@@ -60,6 +61,11 @@ class AppState:
         with self._lock:
             self.raw_df = df
         self.notify("data_changed", df)
+
+    def set_labeled_outcomes(self, df: pd.DataFrame) -> None:
+        with self._lock:
+            self.labeled_outcomes = df
+        self.notify("labels_computed", df)
 
     def set_prepared_dataset(self, dataset: PreparedDataset) -> None:
         with self._lock:

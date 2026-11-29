@@ -228,8 +228,9 @@ class TestTab(ctk.CTkFrame):
             self.card_sharpe.lbl_val.configure(text=f"{m.sharpe_ratio:.2f}")
             self.card_sharpe.lbl_sub.configure(text=sharpe_badge)
 
+            dd_cash = getattr(m, "max_drawdown_dollars", getattr(m, "max_drawdown_cash", 0.0))
             self.card_dd.lbl_val.configure(text=f"{m.max_drawdown_pct:.1f}%")
-            self.card_dd.lbl_sub.configure(text=f"-${m.max_drawdown_dollars:.2f}")
+            self.card_dd.lbl_sub.configure(text=f"-${dd_cash:.2f}")
 
             pnl_color = COLORS["success"] if m.total_net_pnl >= 0 else COLORS["danger"]
             self.card_pnl.lbl_val.configure(text=f"${m.total_net_pnl:+,.2f}", text_color=pnl_color)
@@ -318,11 +319,15 @@ class TestTab(ctk.CTkFrame):
                 mc = ModelConfig(model_type="random_forest", params={"n_estimators": 50, "max_depth": 5})
                 wf_engine = WalkForwardEngine(app_state.preset.default_backtest, mc)
 
+                outcomes = getattr(app_state, "labeled_outcomes", None)
+                if outcomes is None and hasattr(dataset, "full_labeled_df"):
+                    outcomes = dataset.full_labeled_df
+
                 res = wf_engine.run_walk_forward(
                     X=dataset.splits.X_train,
                     y=dataset.splits.y_train,
                     raw_df=raw_df,
-                    labeled_outcomes=app_state.labeled_outcomes,
+                    labeled_outcomes=outcomes,
                     n_folds=k_folds,
                     window_mode=w_mode,
                     embargo_bars=emb,

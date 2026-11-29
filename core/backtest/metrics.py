@@ -37,6 +37,10 @@ class BacktestMetrics:
     per_year: Dict[str, Dict[str, float]] = field(default_factory=dict)
     per_session: Dict[str, Dict[str, float]] = field(default_factory=dict)
 
+    @property
+    def max_drawdown_dollars(self) -> float:
+        return self.max_drawdown_cash
+
 
 class PerformanceAnalyzer:
     """Analyzes trade series and generates comprehensive stats."""

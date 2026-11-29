@@ -5,7 +5,7 @@ Ensures every configuration is strictly typed, validated, and JSON serializable.
 
 from enum import Enum
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class Timeframe(str, Enum):
@@ -66,6 +66,16 @@ class FixedHorizonConfig(BaseModel):
     threshold_pct: float = 0.001  # For multiclass dead zone (0.1%)
     target_column: str = "close"
 
+    @model_validator(mode="before")
+    @classmethod
+    def _remap_aliases(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "task_type" in data and "task" not in data:
+                data["task"] = data.pop("task_type")
+            if "dead_zone_threshold" in data and "threshold_pct" not in data:
+                data["threshold_pct"] = data.pop("dead_zone_threshold")
+        return data
+
 
 class TripleBarrierConfig(BaseModel):
     barrier_type: BarrierType = BarrierType.ATR_MULTIPLE
@@ -82,6 +92,16 @@ class TripleBarrierConfig(BaseModel):
     include_costs: bool = True
     spread_pips: float = 2.0
     slippage_pips: float = 0.5
+
+    @model_validator(mode="before")
+    @classmethod
+    def _remap_aliases(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "sl_multiplier" in data and "sl_atr_mult" not in data:
+                data["sl_atr_mult"] = data.pop("sl_multiplier")
+            if "tp_multiplier" in data and "tp_atr_mult" not in data:
+                data["tp_atr_mult"] = data.pop("tp_multiplier")
+        return data
 
 
 class LabelConfig(BaseModel):

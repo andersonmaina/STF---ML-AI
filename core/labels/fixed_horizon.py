@@ -21,6 +21,10 @@ class FixedHorizonLabeler:
     def __init__(self, config: FixedHorizonConfig):
         self.config = config
 
+    def create_labels(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Convenience alias returning the labeled DataFrame directly."""
+        return self.compute(df).df
+
     def compute(self, df: pd.DataFrame) -> LabelResult:
         h = self.config.horizon_bars
         target_col = self.config.target_column

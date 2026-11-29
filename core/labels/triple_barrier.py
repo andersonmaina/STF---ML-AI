@@ -33,6 +33,10 @@ class TripleBarrierLabeler:
     def __init__(self, config: TripleBarrierConfig):
         self.config = config
 
+    def create_labels(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Convenience alias returning the labeled DataFrame directly."""
+        return self.compute(df).df
+
     def compute(self, df: pd.DataFrame) -> LabelResult:
         n = len(df)
         if n == 0:

@@ -131,3 +131,67 @@ def test_live_tab_inference():
         assert p1 > 0
     finally:
         root.destroy()
+
+
+def test_user_reported_bug_fixes():
+    """Verify bug fixes for ValidationResult counts, labeler create_labels, BacktestMetrics drawdown, and AppState labeled_outcomes."""
+    from core.data.base import ValidationResult, ValidationIssue
+    from core.config import TripleBarrierConfig, FixedHorizonConfig, BarrierType, SameBarConflictRule
+    from core.labels.triple_barrier import TripleBarrierLabeler
+    from core.labels.fixed_horizon import FixedHorizonLabeler
+    from core.backtest.metrics import BacktestMetrics
+    from core.data.generator import SyntheticGoldGenerator
+    from ui.state import app_state
+
+    # 1. ValidationResult properties
+    val = ValidationResult(
+        is_valid=False,
+        total_bars=100,
+        issues=[
+            ValidationIssue(issue_type="gap", message="Gap found", count=3),
+            ValidationIssue(issue_type="bad_bar", message="Bad bar", count=2),
+            ValidationIssue(issue_type="duplicate", message="Dupes", count=1),
+            ValidationIssue(issue_type="nan_price", message="NaNs", count=4),
+        ]
+    )
+    assert val.gaps_count == 3
+    assert val.bad_bars_count == 2
+    assert val.duplicates_count == 1
+    assert val.nan_count == 4
+
+    # 2. TripleBarrierLabeler.create_labels with aliased config arguments
+    df = SyntheticGoldGenerator(seed=42).generate(n_bars=80)
+    tb_cfg = TripleBarrierConfig(
+        barrier_type=BarrierType.ATR_MULTIPLE,
+        sl_multiplier=1.2,
+        tp_multiplier=2.4,
+        timeout_bars=20,
+    )
+    assert tb_cfg.sl_atr_mult == 1.2
+    assert tb_cfg.tp_atr_mult == 2.4
+    tb_labeler = TripleBarrierLabeler(tb_cfg)
+    tb_df = tb_labeler.create_labels(df)
+    assert "label" in tb_df.columns
+    assert len(tb_df) == len(df)
+
+    # 3. FixedHorizonLabeler.create_labels with aliased config arguments
+    fh_cfg = FixedHorizonConfig(
+        horizon_bars=5,
+        task_type="multiclass",
+        dead_zone_threshold=0.002,
+    )
+    assert fh_cfg.task == "multiclass"
+    assert fh_cfg.threshold_pct == 0.002
+    fh_labeler = FixedHorizonLabeler(fh_cfg)
+    fh_df = fh_labeler.create_labels(df)
+    assert "label" in fh_df.columns
+    assert len(fh_df) == len(df)
+
+    # 4. BacktestMetrics.max_drawdown_dollars
+    bm = BacktestMetrics(max_drawdown_cash=450.75, max_drawdown_pct=4.5)
+    assert bm.max_drawdown_dollars == 450.75
+
+    # 5. AppState.labeled_outcomes and set_labeled_outcomes
+    assert hasattr(app_state, "labeled_outcomes")
+    app_state.set_labeled_outcomes(tb_df)
+    assert app_state.labeled_outcomes is tb_df

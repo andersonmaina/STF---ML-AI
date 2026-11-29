@@ -31,6 +31,22 @@ class ValidationResult:
     issues: List[ValidationIssue] = field(default_factory=list)
     summary: str = "Validation passed"
 
+    @property
+    def gaps_count(self) -> int:
+        return sum(i.count for i in self.issues if getattr(i, "issue_type", "") == "gap")
+
+    @property
+    def bad_bars_count(self) -> int:
+        return sum(i.count for i in self.issues if getattr(i, "issue_type", "") == "bad_bar")
+
+    @property
+    def duplicates_count(self) -> int:
+        return sum(i.count for i in self.issues if getattr(i, "issue_type", "") == "duplicate")
+
+    @property
+    def nan_count(self) -> int:
+        return sum(i.count for i in self.issues if getattr(i, "issue_type", "") == "nan_price")
+
 
 class DataSource(ABC):
     """Abstract interface for all historical and live data sources."""

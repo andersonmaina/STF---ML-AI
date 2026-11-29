@@ -303,11 +303,15 @@ class DataTab(ctk.CTkFrame):
 
             # Run validation
             val_res = DataValidator.validate(df)
+            gaps = getattr(val_res, "gaps_count", 0)
+            bad_bars = getattr(val_res, "bad_bars_count", 0)
+            dupes = getattr(val_res, "duplicates_count", 0)
             if val_res.is_valid:
-                msg = f"Valid: {len(df):,} bars loaded. Gaps: {val_res.gaps_count}, Bad bars: {val_res.bad_bars_count}, Dupes: {val_res.duplicates_count}"
+                msg = f"Valid: {len(df):,} bars loaded. Gaps: {gaps}, Bad bars: {bad_bars}, Dupes: {dupes}"
                 self.val_banner.configure(text=msg, text_color=COLORS["success"])
             else:
-                msg = f"Issues Detected ({len(val_res.issues)}): " + "; ".join(val_res.issues[:2])
+                issue_msgs = [i.message if hasattr(i, "message") else str(i) for i in val_res.issues[:2]]
+                msg = f"Issues Detected ({len(val_res.issues)}): " + "; ".join(issue_msgs)
                 self.val_banner.configure(text=msg, text_color=COLORS["danger"])
 
             log_bus.log("data", f"Loaded dataset {dataset_id} ({len(df)} bars)")
