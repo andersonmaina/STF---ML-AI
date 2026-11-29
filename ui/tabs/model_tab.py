@@ -74,7 +74,7 @@ class ModelTab(ctk.CTkFrame):
         self.model_type_var = ctk.StringVar(value="random_forest")
         combo_type = ctk.CTkComboBox(
             left_col,
-            values=["random_forest", "logistic_regression", "indicator_rule"],
+            values=["random_forest", "xgboost", "lightgbm", "mlp", "logistic_regression", "indicator_rule"],
             variable=self.model_type_var,
             command=self._on_model_type_change,
         )
@@ -201,14 +201,30 @@ class ModelTab(ctk.CTkFrame):
             if model_type == "random_forest":
                 n_trees = int(self.entry_trees.get())
                 max_d = int(self.entry_depth.get())
-                model = RandomForestModel(n_estimators=n_trees, max_depth=max_d, random_state=42)
+                cfg = ModelConfig(model_type="random_forest", params={"n_estimators": n_trees, "max_depth": max_d, "random_state": 42})
+                model = model_registry.create(cfg)
+            elif model_type == "xgboost":
+                n_trees = int(self.entry_trees.get())
+                max_d = int(self.entry_depth.get())
+                cfg = ModelConfig(model_type="xgboost", params={"n_estimators": n_trees, "max_depth": max_d, "random_state": 42})
+                model = model_registry.create(cfg)
+            elif model_type == "lightgbm":
+                n_trees = int(self.entry_trees.get())
+                max_d = int(self.entry_depth.get())
+                cfg = ModelConfig(model_type="lightgbm", params={"n_estimators": n_trees, "max_depth": max_d, "random_state": 42})
+                model = model_registry.create(cfg)
+            elif model_type == "mlp":
+                cfg = ModelConfig(model_type="mlp", params={"hidden_layer_sizes": (64, 32), "max_iter": 200, "random_state": 42})
+                model = model_registry.create(cfg)
             elif model_type == "logistic_regression":
-                model = LogisticRegressionModel(C=1.0, random_state=42)
+                cfg = ModelConfig(model_type="logistic_regression", params={"C": 1.0, "random_state": 42})
+                model = model_registry.create(cfg)
             else:
                 feat = self.entry_ind_feat.get()
                 op = self.combo_ind_op.get()
                 th = float(self.entry_ind_th.get())
-                model = IndicatorPredictor(feature_name=feat, operator_str=op, threshold=th)
+                cfg = ModelConfig(model_type="indicator_rule", params={"feature_name": feat, "operator_str": op, "threshold": th})
+                model = model_registry.create(cfg)
 
             if self._cancel_flag:
                 return

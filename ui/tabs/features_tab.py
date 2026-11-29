@@ -18,6 +18,7 @@ from core.features.formula import SafeFormulaEngine, FormulaSecurityError
 from core.features.leakage import LeakageGuard, LeakageViolationError
 from core.features.registry import feature_registry
 from core.logging import log_bus, LogLevel
+from ui.charts import EmbeddedChart
 from ui.state import app_state
 from ui.theme import COLORS, FONTS
 
@@ -107,6 +108,12 @@ class FeaturesTab(ctk.CTkFrame):
         )
         self.lbl_stats.pack(anchor="w", padx=15, pady=(2, 10))
 
+        # Embedded Feature Distribution Chart
+        chart_frame = ctk.CTkFrame(right_col, fg_color=COLORS["surface_variant"], height=190)
+        chart_frame.pack(fill="x", padx=10, pady=5)
+        chart_frame.pack_propagate(False)
+        self.chart = EmbeddedChart(chart_frame, figsize=(5.5, 2.2))
+
         # Preview Data Table
         ctk.CTkLabel(right_col, text="Recent Output Values", font=FONTS["body_bold"]).pack(anchor="w", padx=15, pady=(5, 2))
         preview_table_frame = ctk.CTkFrame(right_col, fg_color=COLORS["surface_variant"])
@@ -159,6 +166,7 @@ class FeaturesTab(ctk.CTkFrame):
                 stats_str = f"NaN Count: {nan_cnt} (All values are NaN)"
 
             self.lbl_stats.configure(text=stats_str)
+            self.chart.plot_feature_distribution(res_df[col], feat_name)
 
             for item in self.val_tree.get_children():
                 self.val_tree.delete(item)

@@ -164,8 +164,10 @@ class LogisticRegressionModel(BaseModel):
 class RidgeRegressionModel(BaseModel):
     """Ridge Regression for continuous targets."""
 
-    def __init__(self, alpha: float = 1.0):
+    def __init__(self, alpha: float = 1.0, random_state: Optional[int] = None, **kwargs):
         self.alpha = alpha
+        self.random_state = random_state
+        self.kwargs = kwargs
         self.feature_names: List[str] = []
         self._model = None
 

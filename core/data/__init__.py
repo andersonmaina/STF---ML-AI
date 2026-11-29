@@ -8,6 +8,7 @@ from core.data.storage import DataStorage, CatalogEntry
 from core.data.validator import DataValidator
 from core.data.csv_source import CSVDataSource
 from core.data.generator import SyntheticGoldGenerator
+from core.data.mt5_source import MT5DataSource
 
 __all__ = [
     "DataSource",
@@ -19,4 +20,5 @@ __all__ = [
     "DataValidator",
     "CSVDataSource",
     "SyntheticGoldGenerator",
+    "MT5DataSource",
 ]

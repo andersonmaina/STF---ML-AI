@@ -20,6 +20,7 @@ from core.config import DatasetConfig, FeatureConfig, SplitType
 from core.datasets.builder import DatasetBuilder
 from core.features.registry import feature_registry
 from core.logging import log_bus, LogLevel
+from ui.charts import EmbeddedChart
 from ui.state import app_state
 from ui.theme import COLORS, FONTS
 
@@ -128,6 +129,12 @@ class DatasetTab(ctk.CTkFrame):
         self.lbl_hash = ctk.CTkLabel(right_col, text="Dataset Hash: Not Built Yet", font=FONTS["small"], text_color=COLORS["text_muted"])
         self.lbl_hash.pack(anchor="w", padx=15, pady=2)
 
+        # Embedded Correlation Heatmap
+        chart_frame = ctk.CTkFrame(right_col, fg_color=COLORS["surface_variant"], height=180)
+        chart_frame.pack(fill="x", padx=10, pady=5)
+        chart_frame.pack_propagate(False)
+        self.chart = EmbeddedChart(chart_frame, figsize=(5.5, 2.2))
+
         # Features Preview Table
         ctk.CTkLabel(right_col, text="Scaled Features Preview (X_train)", font=FONTS["body_bold"]).pack(anchor="w", padx=15, pady=(10, 2))
 
@@ -204,6 +211,9 @@ class DatasetTab(ctk.CTkFrame):
             self.card_val.lbl_val.configure(text=f"{len(splits.X_val):,}" if splits.X_val is not None else "0")
             self.card_test.lbl_val.configure(text=f"{len(splits.X_test):,}")
             self.lbl_hash.configure(text=f"Dataset Config Hash: {prepared.config_hash} | Features: {len(prepared.feature_names)}")
+
+            # Plot Correlation Heatmap
+            self.chart.plot_correlation_heatmap(splits.X_train.corr())
 
             # Update preview table
             self.tree.delete(*self.tree.get_children())

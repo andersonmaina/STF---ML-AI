@@ -42,6 +42,16 @@ class DataTab(ctk.CTkFrame):
         title.pack(side="left", padx=15, pady=10)
 
         # Action buttons
+        btn_mt5 = ctk.CTkButton(
+            toolbar,
+            text="Download from MT5...",
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            font=FONTS["body_bold"],
+            command=self._open_mt5_dialog,
+        )
+        btn_mt5.pack(side="right", padx=5, pady=10)
+
         btn_generate = ctk.CTkButton(
             toolbar,
             text="Generate Synthetic Gold (M15)",
@@ -50,7 +60,7 @@ class DataTab(ctk.CTkFrame):
             font=FONTS["body_bold"],
             command=self._open_generator_dialog,
         )
-        btn_generate.pack(side="right", padx=10, pady=10)
+        btn_generate.pack(side="right", padx=5, pady=10)
 
         btn_import = ctk.CTkButton(
             toolbar,
@@ -180,6 +190,81 @@ class DataTab(ctk.CTkFrame):
             app_state.storage.delete_dataset(dataset_id)
             self._refresh_catalog()
             self._refresh_cache_stats()
+
+    def _open_mt5_dialog(self):
+        """Dialog to fetch historical bars and auto-fill instrument specs from MT5."""
+        from core.data.mt5_source import MT5DataSource
+
+        dialog = ctk.CTkToplevel(self)
+        dialog.title("Download Data from MetaTrader 5 (MT5)")
+        dialog.geometry("450x420")
+        dialog.transient(self)
+        dialog.grab_set()
+
+        ctk.CTkLabel(dialog, text="MetaTrader 5 Historical Downloader", font=FONTS["header"]).pack(pady=(15, 5))
+        ctk.CTkLabel(dialog, text="Fetches bar data and auto-fills instrument specs from MT5", font=FONTS["small"], text_color=COLORS["text_muted"]).pack(pady=(0, 10))
+
+        form = ctk.CTkFrame(dialog, fg_color="transparent")
+        form.pack(padx=20, fill="x")
+
+        ctk.CTkLabel(form, text="Symbol:").grid(row=0, column=0, sticky="w", pady=4)
+        entry_sym = ctk.CTkEntry(form, width=140)
+        entry_sym.insert(0, app_state.preset.symbol)
+        entry_sym.grid(row=0, column=1, pady=4)
+
+        ctk.CTkLabel(form, text="Timeframe:").grid(row=1, column=0, sticky="w", pady=4)
+        entry_tf = ctk.CTkComboBox(form, values=["M1", "M5", "M15", "M30", "H1", "H4", "D1"], width=140)
+        entry_tf.set(app_state.preset.default_timeframe)
+        entry_tf.grid(row=1, column=1, pady=4)
+
+        ctk.CTkLabel(form, text="Last N Bars:").grid(row=2, column=0, sticky="w", pady=4)
+        entry_bars = ctk.CTkEntry(form, width=140)
+        entry_bars.insert(0, "3000")
+        entry_bars.grid(row=2, column=1, pady=4)
+
+        ctk.CTkLabel(form, text="Broker UTC Offset (hrs):").grid(row=3, column=0, sticky="w", pady=4)
+        entry_offset = ctk.CTkEntry(form, width=140)
+        entry_offset.insert(0, "2.0")
+        entry_offset.grid(row=3, column=1, pady=4)
+
+        lbl_status = ctk.CTkLabel(dialog, text="", font=FONTS["small"])
+        lbl_status.pack(pady=5)
+
+        def on_fetch():
+            try:
+                sym = entry_sym.get().strip().upper()
+                tf = entry_tf.get().strip().upper()
+                nb = int(entry_bars.get().strip())
+                off = float(entry_offset.get().strip())
+
+                lbl_status.configure(text="Connecting to MT5 and downloading...", text_color=COLORS["accent"])
+                dialog.update_idletasks()
+
+                source = MT5DataSource(broker_utc_offset_hours=off)
+                # Auto-fill specs if available
+                specs = source.get_symbol_info(sym)
+                if specs:
+                    app_state.preset.contract_size = specs.get("contract_size", app_state.preset.contract_size)
+                    app_state.preset.point_size = specs.get("point_size", app_state.preset.point_size)
+                    app_state.preset.pip_value = specs.get("pip_value", app_state.preset.pip_value)
+                    app_state.preset.min_lot = specs.get("min_lot", app_state.preset.min_lot)
+                    app_state.preset.max_lot = specs.get("max_lot", app_state.preset.max_lot)
+                    app_state.preset.lot_step = specs.get("lot_step", app_state.preset.lot_step)
+
+                df = source.fetch_bars(symbol=sym, timeframe=tf, data_range=DataRange(last_n_bars=nb))
+                app_state.storage.save_dataset(df, sym, tf)
+                app_state.set_raw_df(df)
+                self._display_dataframe(df, f"{sym} ({tf}) from MT5")
+                self._refresh_catalog()
+                self._refresh_cache_stats()
+
+                dialog.destroy()
+                messagebox.showinfo("MT5 Download Complete", f"Downloaded {len(df):,} bars for {sym} {tf}!\nInstrument specs auto-updated.")
+            except Exception as ex:
+                lbl_status.configure(text=f"Error: {ex}", text_color=COLORS["danger"])
+
+        btn_fetch = ctk.CTkButton(dialog, text="Connect & Download", fg_color=COLORS["primary"], command=on_fetch)
+        btn_fetch.pack(pady=15)
 
     def _open_generator_dialog(self):
         dialog = ctk.CTkToplevel(self)

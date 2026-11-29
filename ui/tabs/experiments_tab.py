@@ -6,9 +6,10 @@ Multiple testing & overfitting warnings when > 20 experiments run on the same ho
 """
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 import customtkinter as ctk
 
+from ui.charts import EmbeddedChart
 from ui.state import app_state
 from ui.theme import COLORS, FONTS
 
@@ -38,22 +39,37 @@ class ExperimentsTab(ctk.CTkFrame):
         )
         self.warning_banner.pack(side="right", padx=15, pady=10)
 
-        # Main Table container
-        table_frame = ctk.CTkFrame(self, fg_color=COLORS["surface"])
-        table_frame.pack(fill="both", expand=True, padx=10, pady=5)
+        # Main Split container
+        split = ctk.CTkFrame(self, fg_color="transparent")
+        split.pack(fill="both", expand=True, padx=10, pady=5)
+
+        # Left Column: Table of Runs
+        table_frame = ctk.CTkFrame(split, fg_color=COLORS["surface"], width=520)
+        table_frame.pack(side="left", fill="both", padx=(0, 5), pady=5)
+        table_frame.pack_propagate(False)
 
         ctk.CTkLabel(table_frame, text="Historical Strategy Runs", font=FONTS["header"], text_color=COLORS["accent"]).pack(anchor="w", padx=15, pady=(10, 5))
 
         tree_frame = ctk.CTkFrame(table_frame, fg_color=COLORS["surface_variant"])
         tree_frame.pack(fill="both", expand=True, padx=10, pady=5)
 
-        cols = ("Exp #", "Symbol", "TF", "Trades", "Win Rate", "Profit Factor", "Expectancy", "Sharpe", "Max DD", "Net PnL")
+        cols = ("Exp #", "Trades", "Win Rate", "PF", "Sharpe", "Max DD", "Net PnL")
         self.tree = ttk.Treeview(tree_frame, columns=cols, show="headings")
         for col in cols:
             self.tree.heading(col, text=col)
-            width = 60 if col == "Exp #" else (80 if col in ("TF", "Trades") else 110)
+            width = 50 if col in ("Exp #", "Trades") else (60 if col in ("PF", "Sharpe") else 75)
             self.tree.column(col, width=width, anchor="center")
         self.tree.pack(fill="both", expand=True, padx=5, pady=5)
+
+        # Right Column: Comparison & Visuals
+        right_col = ctk.CTkFrame(split, fg_color=COLORS["surface"])
+        right_col.pack(side="right", fill="both", expand=True, padx=(5, 0), pady=5)
+
+        ctk.CTkLabel(right_col, text="Multi-Experiment Overlay & Comparison", font=FONTS["header"], text_color=COLORS["text"]).pack(anchor="w", padx=15, pady=(10, 5))
+
+        chart_frame = ctk.CTkFrame(right_col, fg_color=COLORS["surface_variant"])
+        chart_frame.pack(fill="both", expand=True, padx=10, pady=5)
+        self.chart = EmbeddedChart(chart_frame, figsize=(5.5, 3.0))
 
     def _on_state_change(self, event_type: str, data):
         if event_type == "backtest_completed":
