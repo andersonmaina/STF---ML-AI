@@ -71,10 +71,14 @@ class BacktestEngine:
         trade_id_counter = 1
         i = 0
 
+        # Normalize signals to plain Python int to avoid numpy dtype equality issues
+        signals = np.array([int(s) for s in signals], dtype=int)
+
         while i < n - 1:
-            sig = signals[i]
-            # Enter trade on signal
-            if sig == 1 and not in_trade:
+            sig = int(signals[i])
+            # Enter on Buy (1) or Sell (-1); skip neutral (0)
+            if sig != 0 and not in_trade:
+                direction = "long" if sig == 1 else "short"
                 entry_time = timestamps[i]
                 entry_close = closes[i]
 
@@ -82,15 +86,16 @@ class BacktestEngine:
                 if labeled_outcomes is not None and i < len(labeled_outcomes):
                     row = labeled_outcomes.iloc[i]
                     bars_to_exit = max(1, int(row.get("bars_to_exit", 10)))
-                    raw_exit = float(row.get("exit_price", closes[min(n - 1, i + bars_to_exit)]))
+                    raw_exit_lbl = float(row.get("exit_price", closes[min(n - 1, i + bars_to_exit)]))
                     exit_reason = str(row.get("exit_reason", "signal"))
-                    sl_dist = abs(entry_close - (entry_close * 0.01))  # Default 1% reference
+                    sl_dist = abs(entry_close - raw_exit_lbl) if abs(entry_close - raw_exit_lbl) > 0.01 else entry_close * 0.01
                 else:
                     bars_to_exit = 10
-                    raw_exit = closes[min(n - 1, i + bars_to_exit)]
+                    raw_exit_lbl = closes[min(n - 1, i + bars_to_exit)]
                     exit_reason = "timeout"
                     sl_dist = entry_close * 0.01
 
+                raw_exit = raw_exit_lbl
                 exit_idx = min(n - 1, i + bars_to_exit)
                 exit_time = timestamps[exit_idx]
 
@@ -101,31 +106,33 @@ class BacktestEngine:
                     lot_size = self.simulator.calculate_lot_size(
                         capital=capital,
                         risk_pct=self.config.risk_per_trade_pct,
-                        sl_distance_price=sl_dist,
+                        sl_distance_price=max(sl_dist, 0.01),
                     )
 
                 # Execute order with spread, slippage, and commission
                 fill_entry, fill_exit, spread_c, slip_c = self.simulator.calculate_fill_prices(
                     raw_entry_price=entry_close,
                     raw_exit_price=raw_exit,
-                    direction="long",
+                    direction=direction,
                 )
 
-                # PnL calculations for 1 lot = contract_size (e.g. 100 oz for gold)
-                price_diff = fill_exit - fill_entry
+                # PnL: short trades profit when price falls
+                price_diff = (fill_exit - fill_entry) if direction == "long" else (fill_entry - fill_exit)
                 pnl_gross = price_diff * self.config.contract_size * lot_size
                 commission = self.config.commission_per_lot * lot_size
                 pnl_net = pnl_gross - commission
-                pnl_r = pnl_net / (capital * (self.config.risk_per_trade_pct / 100.0))
+                risk_base = max(capital * (self.config.risk_per_trade_pct / 100.0), 1.0)
+                pnl_r = pnl_net / risk_base
 
                 capital += pnl_net
                 equity_curve.append(round(capital, 2))
+                in_trade = True
 
                 trade = TradeRecord(
                     trade_id=trade_id_counter,
                     entry_time=entry_time,
                     exit_time=exit_time,
-                    direction="long",
+                    direction="long" if sig == 1 else "short",
                     entry_price=round(fill_entry, 2),
                     exit_price=round(fill_exit, 2),
                     lot_size=lot_size,
@@ -141,8 +148,9 @@ class BacktestEngine:
                 trades.append(trade)
                 trade_id_counter += 1
 
-                # Advance index past the active trade
+                # Advance index past the active trade and re-open for new signals
                 i = exit_idx
+                in_trade = False
             else:
                 i += 1
 

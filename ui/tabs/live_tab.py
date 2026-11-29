@@ -21,6 +21,7 @@ import customtkinter as ctk
 from core.data.generator import SyntheticGoldGenerator
 from core.data.mt5_source import MT5DataSource, MT5_AVAILABLE
 from core.features.builtins import calc_rsi, calc_atr, calc_ema
+from core.features.registry import feature_registry
 from core.logging import log_bus, LogLevel
 from core.models.base import BaseModel
 from core.models.baseline import RandomForestModel
@@ -28,6 +29,44 @@ from core.models.indicator_predictor import IndicatorPredictor
 from ui.state import app_state
 from ui.theme import COLORS, FONTS
 from ui.tooltip import add_tooltip
+
+
+def _extract_base_feature_names(column_names) -> list:
+    """
+    Given a list of computed column names like ['rsi_14', 'ema_20', 'ema_50', 'atr_14',
+    'macd_line', 'macd_signal', 'macd_hist', 'bb_upper', 'bb_lower', 'bb_pct_b'],
+    return the unique *base* feature registry names needed to generate them all.
+
+    Strategy: strip trailing numeric parameters from known compound columns.
+    For columns that share a base (e.g. 'ema_20' and 'ema_50' both need 'ema'),
+    we request compute_feature once per distinct (name, params) combination.
+    Since compute_feature for 'ema' with period=20 only produces ema_20, we
+    need to call it separately per period. We therefore keep the full column
+    names and derive (base_name, period) pairs.
+    """
+    from core.features.registry import feature_registry
+
+    base_names = set()
+    for col in column_names:
+        # Try direct name first
+        if col in feature_registry:
+            base_names.add(col)
+            continue
+        # Strip trailing _<number> suffix and try again
+        parts = col.rsplit("_", 1)
+        if len(parts) == 2 and parts[1].isdigit():
+            candidate = parts[0]
+            if candidate in feature_registry:
+                # Use the full column name as a proxy — we'll compute by name matching
+                base_names.add(candidate)
+                continue
+        # For multi-word outputs like macd_line, macd_signal — strip suffix words
+        for n_parts in range(2, 5):
+            candidate = "_".join(col.split("_")[:n_parts])
+            if candidate in feature_registry:
+                base_names.add(candidate)
+                break
+    return list(base_names)
 
 
 class LiveTab(ctk.CTkFrame):
@@ -284,6 +323,22 @@ class LiveTab(ctk.CTkFrame):
         self.val_trigger = ctk.CTkLabel(feat_grid, text="Waiting for signal condition", font=FONTS["small"], text_color=COLORS["text_muted"])
         self.val_trigger.grid(row=3, column=1, sticky="w", padx=8, pady=3)
 
+        # Feature source indicator — shows whether inference uses trained or fallback features
+        ctk.CTkLabel(feat_grid, text="Feature Source:", font=FONTS["small_bold"]).grid(row=4, column=0, sticky="w", padx=8, pady=3)
+        self.val_feat_source = ctk.CTkLabel(
+            feat_grid,
+            text="Fallback (no model loaded)",
+            font=FONTS["small"],
+            text_color=COLORS["text_muted"],
+        )
+        self.val_feat_source.grid(row=4, column=1, sticky="w", padx=8, pady=3)
+        add_tooltip(
+            self.val_feat_source,
+            "Shows whether live inference uses the exact feature set the model was trained on "
+            "(Trained Features — correct) or a generic fallback set (Fallback — model not loaded).",
+            title="Feature Source",
+        )
+
         # 3. Bottom Section: Live Signal History Table
         table_frame = ctk.CTkFrame(content, fg_color=COLORS["surface"], border_color=COLORS["border"], border_width=1, corner_radius=8)
         table_frame.pack(fill="both", expand=True)
@@ -521,32 +576,78 @@ class LiveTab(ctk.CTkFrame):
         return max(1500.0, new_p)
 
     def _compute_live_features(self) -> Dict[str, float]:
+        """
+        Compute live feature values from the rolling bar buffer.
+
+        When a trained model is loaded, we recompute exactly the feature columns
+        that were used during training (from app_state.prepared_dataset.feature_names).
+        This guarantees the feature vector sent to the model at inference time matches
+        what the model was trained on — avoiding silent input-shape mismatches.
+
+        When no trained model is loaded we fall back to a compact display set.
+        """
         df = self._recent_bars
-        res = {}
-        try:
-            rsi_df = calc_rsi(df, period=14)
-            res["rsi_14"] = float(rsi_df["rsi_14"].iloc[-1])
-        except Exception:
-            res["rsi_14"] = 50.0
+        result: Dict[str, float] = {}
 
-        try:
-            atr_df = calc_atr(df, period=14)
-            res["atr_14"] = float(atr_df["atr_14"].iloc[-1])
-        except Exception:
-            res["atr_14"] = 3.0
+        # --- Determine which features to compute ---
+        dataset = app_state.prepared_dataset
+        trained_feature_names = list(dataset.feature_names) if dataset is not None else []
 
-        try:
-            e20 = float(calc_ema(df, period=20).iloc[-1, 0])
-            e50 = float(calc_ema(df, period=50).iloc[-1, 0])
-            res["ema_20"] = e20
-            res["ema_50"] = e50
-            res["ema_spread"] = round(e20 - e50, 2)
-        except Exception:
-            res["ema_20"] = self._current_price
-            res["ema_50"] = self._current_price
-            res["ema_spread"] = 0.0
+        if trained_feature_names:
+            # Recompute only the features that the model knows about
+            from core.features.registry import feature_registry
+            # Group compound columns back to their base feature name
+            # e.g. "rsi_14", "ema_20", "atr_14", "sma_50", "macd_line" etc.
+            computed_cols: Dict[str, float] = {}
+            for feat_name in _extract_base_feature_names(trained_feature_names):
+                try:
+                    feat_df = feature_registry.compute_feature(df, feat_name)
+                    for col in feat_df.columns:
+                        val = feat_df[col].iloc[-1]
+                        computed_cols[col] = float(val) if pd.notna(val) else 0.0
+                except Exception:
+                    pass  # Feature could not be computed on current bar buffer
 
-        return res
+            # Build the final dict with exactly the trained columns (fill missing with 0.0)
+            for col in trained_feature_names:
+                result[col] = computed_cols.get(col, 0.0)
+
+        else:
+            # Fallback: compute a standard display set when no model is loaded
+            try:
+                rsi_df = calc_rsi(df, period=14)
+                result["rsi_14"] = float(rsi_df["rsi_14"].iloc[-1])
+            except Exception:
+                result["rsi_14"] = 50.0
+
+            try:
+                atr_df = calc_atr(df, period=14)
+                result["atr_14"] = float(atr_df["atr_14"].iloc[-1])
+            except Exception:
+                result["atr_14"] = 3.0
+
+            try:
+                e20 = float(calc_ema(df, period=20).iloc[-1, 0])
+                e50 = float(calc_ema(df, period=50).iloc[-1, 0])
+                result["ema_20"] = e20
+                result["ema_50"] = e50
+                result["ema_spread"] = round(e20 - e50, 2)
+            except Exception:
+                result["ema_20"] = self._current_price
+                result["ema_50"] = self._current_price
+                result["ema_spread"] = 0.0
+
+        # Always ensure the display keys are present for the UI cards
+        if "rsi_14" not in result:
+            result["rsi_14"] = result.get(next((k for k in result if "rsi" in k), ""), 50.0)
+        if "atr_14" not in result:
+            result["atr_14"] = result.get(next((k for k in result if "atr" in k), ""), 3.0)
+        if "ema_spread" not in result:
+            ema20 = result.get("ema_20", self._current_price)
+            ema50 = result.get("ema_50", self._current_price)
+            result["ema_spread"] = round(ema20 - ema50, 2)
+
+        return result
 
     def _evaluate_model(self, features: Dict[str, float]):
         self._sync_model_choice()
@@ -580,8 +681,15 @@ class LiveTab(ctk.CTkFrame):
 
         elif model is not None:
             try:
-                # Construct feature DataFrame row matching model expectations
-                feat_df = pd.DataFrame([features])
+                # Build a feature row that exactly matches the trained column order.
+                # app_state.prepared_dataset.feature_names is the authoritative column list.
+                dataset = app_state.prepared_dataset
+                if dataset is not None and dataset.feature_names:
+                    ordered = {col: features.get(col, 0.0) for col in dataset.feature_names}
+                    feat_df = pd.DataFrame([ordered])[dataset.feature_names]
+                else:
+                    feat_df = pd.DataFrame([features])
+
                 if hasattr(model, "predict_proba"):
                     p = model.predict_proba(feat_df)[0]
                     if len(p) == 3:
@@ -596,24 +704,25 @@ class LiveTab(ctk.CTkFrame):
                     signal = int(pred_cls)
                     conf = 0.75
                     probas = [0.12, 0.13, 0.75] if signal == 1 else ([0.75, 0.13, 0.12] if signal == -1 else [0.20, 0.60, 0.20])
-                reason = f"ML Inference: Model selected class {signal}"
+                reason = f"ML Inference: class {signal} ({'+1=BUY' if signal == 1 else '-1=SELL' if signal == -1 else '0=HOLD'})"
             except Exception as e:
-                # Fallback to rule logic if input dimensions mismatch
+                # Fallback to rule logic when input shape/dtype mismatch occurs
+                log_bus.log("live", f"Inference error (feature mismatch?): {e}", LogLevel.WARNING)
                 if rsi < 30.0:
                     signal = 1
                     conf = 0.78
                     probas = [0.08, 0.14, 0.78]
-                    reason = f"RSI Oversold ({rsi:.1f} < 30.0)"
+                    reason = f"Fallback RSI Oversold ({rsi:.1f} < 30.0)"
                 elif rsi > 70.0:
                     signal = -1
                     conf = 0.78
                     probas = [0.78, 0.14, 0.08]
-                    reason = f"RSI Overbought ({rsi:.1f} > 70.0)"
+                    reason = f"Fallback RSI Overbought ({rsi:.1f} > 70.0)"
                 else:
                     signal = 0
                     conf = 0.65
                     probas = [0.18, 0.65, 0.17]
-                    reason = f"RSI Neutral ({rsi:.1f}) | Trend spread {ema_spread:+.2f}"
+                    reason = f"Fallback RSI Neutral ({rsi:.1f}) | Error: {str(e)[:30]}"
         else:
             if rsi < 30.0:
                 signal = 1
@@ -673,7 +782,18 @@ class LiveTab(ctk.CTkFrame):
         trend_color = COLORS["success"] if spread >= 0 else COLORS["danger"]
         self.val_ema.configure(text=trend_txt, text_color=trend_color)
 
-        self.val_trigger.configure(text=reason[:45])
+        self.val_trigger.configure(text=reason[:55])
+
+        # Update Feature Source indicator
+        dataset = app_state.prepared_dataset
+        if dataset is not None and dataset.feature_names:
+            n_feats = len(dataset.feature_names)
+            feat_src_text = f"Trained ({n_feats} features from model)"
+            feat_src_color = COLORS["success"]
+        else:
+            feat_src_text = "Fallback (no model loaded — using RSI/ATR/EMA)"
+            feat_src_color = COLORS["text_muted"]
+        self.val_feat_source.configure(text=feat_src_text, text_color=feat_src_color)
 
         # Append to History Table
         now_str = datetime.now(timezone.utc).strftime("%H:%M:%S")

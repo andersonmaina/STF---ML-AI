@@ -246,7 +246,7 @@ class TestTab(ctk.CTkFrame):
             for t in res.trades:
                 entry_ts = t.entry_time.strftime("%Y-%m-%d %H:%M") if hasattr(t.entry_time, "strftime") else str(t.entry_time)
                 exit_ts = t.exit_time.strftime("%Y-%m-%d %H:%M") if hasattr(t.exit_time, "strftime") else str(t.exit_time)
-                dir_str = "BUY" if t.direction > 0 else "SELL"
+                dir_str = "BUY" if str(t.direction).lower() in ("long", "1", "buy") else "SELL"
                 self.tree.insert(
                     "",
                     "end",
@@ -258,8 +258,8 @@ class TestTab(ctk.CTkFrame):
                         f"{t.entry_price:.2f}",
                         f"{t.exit_price:.2f}",
                         f"{t.lot_size:.2f}",
-                        f"${t.gross_pnl:+.2f}",
-                        f"${t.net_pnl:+.2f}",
+                        f"${t.pnl_gross:+.2f}",
+                        f"${t.pnl_net:+.2f}",
                         f"{t.pnl_r:+.2f}R",
                         t.exit_reason,
                         t.bars_held,
