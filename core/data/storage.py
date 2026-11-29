@@ -185,6 +185,10 @@ class DataStorage:
     def list_datasets(self) -> List[CatalogEntry]:
         return list(self._catalog)
 
+    def delete(self, dataset_id: str) -> bool:
+        """Alias for delete_dataset."""
+        return self.delete_dataset(dataset_id)
+
     def delete_dataset(self, dataset_id: str) -> bool:
         matches = [e for e in self._catalog if e.dataset_id == dataset_id]
         if not matches:
@@ -200,6 +204,46 @@ class DataStorage:
         self.cache.invalidate()
         log_bus.log("data_storage", f"Deleted dataset {dataset_id}")
         return True
+
+    def load(self, dataset_id: str) -> Optional[pd.DataFrame]:
+        """Convenience method to load DataFrame directly by dataset_id."""
+        matches = [e for e in self._catalog if e.dataset_id == dataset_id]
+        if not matches:
+            # Fallback by splitting symbol and timeframe
+            parts = dataset_id.split("_")
+            if len(parts) >= 2:
+                return self.load_dataset(parts[0], parts[1])
+            return None
+        entry = matches[0]
+        cache_key = self.cache.make_key(entry.symbol, entry.timeframe, entry.start, entry.end)
+        cached = self.cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        if os.path.exists(entry.file_path):
+            if str(entry.file_path).endswith(".pkl"):
+                df = pd.read_pickle(entry.file_path)
+            else:
+                try:
+                    df = pd.read_parquet(entry.file_path)
+                except Exception:
+                    pkl = Path(entry.file_path).with_suffix(".parquet.pkl")
+                    if pkl.exists():
+                        df = pd.read_pickle(pkl)
+                    else:
+                        raise
+            self.cache.put(cache_key, df)
+            return df
+        return None
+
+    def save(self, dataset_id_or_df, df_or_symbol=None, symbol: str = "XAUUSD", timeframe: str = "M15") -> CatalogEntry:
+        """Convenience alias for save_dataset accepting flexible arguments."""
+        if isinstance(dataset_id_or_df, pd.DataFrame):
+            sym = df_or_symbol if isinstance(df_or_symbol, str) else symbol
+            return self.save_dataset(dataset_id_or_df, sym, timeframe)
+        elif isinstance(df_or_symbol, pd.DataFrame):
+            return self.save_dataset(df_or_symbol, symbol, timeframe)
+        raise ValueError("save requires a pandas DataFrame argument")
 
     def merge_datasets(self, dataset_id_1: str, dataset_id_2: str) -> Optional[CatalogEntry]:
         """Merge/extend two datasets and save the combined range."""
