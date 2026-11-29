@@ -7,10 +7,12 @@ Clean iOS / Meta design:
 - Tooltips on all inputs
 """
 
+import threading
 import tkinter as tk
 from tkinter import messagebox
 import customtkinter as ctk
 
+from core.data.mt5_source import MT5DataSource, load_mt5_credentials, save_mt5_credentials
 from core.project.preset import preset_manager
 from ui.state import app_state
 from ui.theme import COLORS, FONTS
@@ -62,7 +64,7 @@ class SettingsTab(ctk.CTkFrame):
             border_color=COLORS["border"],
             border_width=1,
             corner_radius=8,
-            width=430,
+            width=450,
         )
         left_col.pack(side="left", fill="both", padx=(0, 6), pady=0)
         left_col.pack_propagate(False)
@@ -90,6 +92,81 @@ class SettingsTab(ctk.CTkFrame):
         self.combo_tf.set(p.default_timeframe)
         self.combo_tf.grid(row=2, column=1, sticky="w", padx=12, pady=5)
         add_tooltip(self.combo_tf, "Base timeframe for strategy calculations.", title="Default Timeframe")
+
+        # MetaTrader 5 Account & Terminal Settings
+        ctk.CTkLabel(left_col, text="MetaTrader 5 Account & Broker Login", font=FONTS["header"], text_color=COLORS["text"]).pack(anchor="w", padx=16, pady=(16, 4))
+
+        mt5_box = ctk.CTkFrame(left_col, fg_color=COLORS["surface_variant"], corner_radius=6)
+        mt5_box.pack(fill="x", padx=16, pady=4)
+
+        creds = load_mt5_credentials()
+
+        ctk.CTkLabel(mt5_box, text="Account Login:", font=FONTS["small"]).grid(row=0, column=0, sticky="w", padx=12, pady=4)
+        self.entry_mt5_login = ctk.CTkEntry(mt5_box, width=170)
+        if creds.get("login"):
+            self.entry_mt5_login.insert(0, str(creds["login"]))
+        self.entry_mt5_login.grid(row=0, column=1, sticky="w", padx=12, pady=4)
+        add_tooltip(self.entry_mt5_login, "Your MT5 numeric trading account number.", title="MT5 Login")
+
+        ctk.CTkLabel(mt5_box, text="Password:", font=FONTS["small"]).grid(row=1, column=0, sticky="w", padx=12, pady=4)
+        self.entry_mt5_pwd = ctk.CTkEntry(mt5_box, width=170, show="*")
+        if creds.get("password"):
+            self.entry_mt5_pwd.insert(0, creds["password"])
+        self.entry_mt5_pwd.grid(row=1, column=1, sticky="w", padx=12, pady=4)
+        add_tooltip(self.entry_mt5_pwd, "Account password (stored locally with obfuscation, never uploaded or written to project files).", title="MT5 Password")
+
+        ctk.CTkLabel(mt5_box, text="Server Name:", font=FONTS["small"]).grid(row=2, column=0, sticky="w", padx=12, pady=4)
+        self.entry_mt5_server = ctk.CTkEntry(mt5_box, width=170)
+        if creds.get("server"):
+            self.entry_mt5_server.insert(0, creds["server"])
+        self.entry_mt5_server.grid(row=2, column=1, sticky="w", padx=12, pady=4)
+        add_tooltip(self.entry_mt5_server, "Exact broker MT5 server name (e.g. MetaQuotes-Demo, IC-Markets-Live).", title="Broker Server")
+
+        ctk.CTkLabel(mt5_box, text="Terminal Path:", font=FONTS["small"]).grid(row=3, column=0, sticky="w", padx=12, pady=4)
+        self.entry_mt5_path = ctk.CTkEntry(mt5_box, width=170)
+        if creds.get("path_to_terminal"):
+            self.entry_mt5_path.insert(0, creds["path_to_terminal"])
+        self.entry_mt5_path.grid(row=3, column=1, sticky="w", padx=12, pady=4)
+        add_tooltip(self.entry_mt5_path, "Optional path to terminal64.exe (leave empty to autodetect default MT5 installation).", title="Terminal Path")
+
+        # Buttons for MT5
+        mt5_btn_row = ctk.CTkFrame(left_col, fg_color="transparent")
+        mt5_btn_row.pack(fill="x", padx=16, pady=6)
+
+        btn_test_mt5 = ctk.CTkButton(
+            mt5_btn_row,
+            text="Test MT5 Connection",
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            font=FONTS["small_bold"],
+            corner_radius=6,
+            height=28,
+            command=self._test_mt5_connection,
+        )
+        btn_test_mt5.pack(side="left", padx=(0, 6))
+
+        btn_save_mt5 = ctk.CTkButton(
+            mt5_btn_row,
+            text="Save MT5 Login",
+            fg_color=COLORS["surface_variant"],
+            hover_color=COLORS["border"],
+            text_color=COLORS["text"],
+            font=FONTS["small_bold"],
+            corner_radius=6,
+            height=28,
+            command=self._save_mt5_login,
+        )
+        btn_save_mt5.pack(side="left")
+
+        self.lbl_mt5_status = ctk.CTkLabel(
+            left_col,
+            text="MT5: Credentials loaded.",
+            font=FONTS["small"],
+            text_color=COLORS["text_muted"],
+            wraplength=420,
+            justify="left",
+        )
+        self.lbl_mt5_status.pack(anchor="w", padx=16, pady=(2, 6))
 
         # Right Column: Friction Costs & Cache Management
         right_col = ctk.CTkFrame(
@@ -140,6 +217,54 @@ class SettingsTab(ctk.CTkFrame):
         )
         btn_purge.pack(anchor="w", padx=16, pady=4)
         add_tooltip(btn_purge, "Clears the active in-memory LRU cache to force fresh reloads from disk.", title="Purge Cache")
+
+    def _save_mt5_login(self):
+        login_str = self.entry_mt5_login.get().strip()
+        login = int(login_str) if login_str.isdigit() else None
+        pwd = self.entry_mt5_pwd.get().strip() or None
+        server = self.entry_mt5_server.get().strip() or None
+        path = self.entry_mt5_path.get().strip() or None
+
+        save_mt5_credentials(login=login, password=pwd, server=server, path_to_terminal=path)
+        self.lbl_mt5_status.configure(
+            text="MT5 credentials saved securely.",
+            text_color=COLORS["success"],
+        )
+        messagebox.showinfo("Saved", "MT5 login credentials have been saved locally.")
+
+    def _test_mt5_connection(self):
+        self.lbl_mt5_status.configure(
+            text="Testing connection to MetaTrader 5...",
+            text_color=COLORS["text_muted"],
+        )
+
+        def _run():
+            login_str = self.entry_mt5_login.get().strip()
+            login = int(login_str) if login_str.isdigit() else None
+            pwd = self.entry_mt5_pwd.get().strip() or None
+            server = self.entry_mt5_server.get().strip() or None
+            path = self.entry_mt5_path.get().strip() or None
+
+            source = MT5DataSource(login=login, password=pwd, server=server, path_to_terminal=path)
+            ok, msg, info = source.test_connection()
+
+            def _update_ui():
+                if ok:
+                    self.lbl_mt5_status.configure(
+                        text=f"Connected: Account #{info.get('login', '')} ({info.get('server', '')}) | Bal: {info.get('currency', '')} {info.get('balance', 0):,.2f}",
+                        text_color=COLORS["success"],
+                    )
+                    messagebox.showinfo("MT5 Connection", f"Success!\n\n{msg}")
+                else:
+                    self.lbl_mt5_status.configure(
+                        text=f"Failed: {msg[:100]}",
+                        text_color=COLORS["danger"],
+                    )
+                    messagebox.showwarning("MT5 Connection Failed", f"Could not connect:\n{msg}")
+
+            self.after(0, _update_ui)
+
+        threading.Thread(target=_run, daemon=True).start()
 
     def _save_preset_settings(self):
         try:

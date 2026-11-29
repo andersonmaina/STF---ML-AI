@@ -22,6 +22,7 @@ from ui.tabs.dataset_tab import DatasetTab
 from ui.tabs.experiments_tab import ExperimentsTab
 from ui.tabs.features_tab import FeaturesTab
 from ui.tabs.labels_tab import LabelsTab
+from ui.tabs.live_tab import LiveTab
 from ui.tabs.logs_tab import LogsTab
 from ui.tabs.model_tab import ModelTab
 from ui.tabs.rules_tab import RulesTab
@@ -150,8 +151,16 @@ class StrategyFinderApp(ctk.CTk):
     def _toggle_dark_mode(self):
         new_mode = "Dark" if self.switch_dark.get() == 1 else "Light"
         set_appearance(new_mode)
-        # Update tabview background
+        # Update tabview background and refresh high-contrast tab labels
         self.configure(fg_color=COLORS["bg"])
+        tab_font = ctk.CTkFont(family="Segoe UI", size=11, weight="bold")
+        curr = self.tabview.get()
+        if hasattr(self, "tabview") and hasattr(self.tabview, "_segmented_button"):
+            for name, btn in self.tabview._segmented_button._buttons_dict.items():
+                if name == curr:
+                    btn.configure(text_color="#FFFFFF", font=tab_font)
+                else:
+                    btn.configure(text_color=COLORS["text"], font=tab_font)
 
     def _build_tabs(self):
         self.tabview = ctk.CTkTabview(
@@ -176,6 +185,7 @@ class StrategyFinderApp(ctk.CTk):
             "Dataset",
             "Model",
             "Test",
+            "Live",
             "Experiments",
             "Logs",
             "Settings",
@@ -206,6 +216,9 @@ class StrategyFinderApp(ctk.CTk):
         self.tabs["Test"] = TestTab(self.tabview.tab("Test"))
         self.tabs["Test"].pack(fill="both", expand=True)
 
+        self.tabs["Live"] = LiveTab(self.tabview.tab("Live"))
+        self.tabs["Live"].pack(fill="both", expand=True)
+
         self.tabs["Experiments"] = ExperimentsTab(self.tabview.tab("Experiments"))
         self.tabs["Experiments"].pack(fill="both", expand=True)
 
@@ -214,6 +227,35 @@ class StrategyFinderApp(ctk.CTk):
 
         self.tabs["Settings"] = SettingsTab(self.tabview.tab("Settings"))
         self.tabs["Settings"].pack(fill="both", expand=True)
+
+        # Enhance tab button visibility with bold font and high-contrast text
+        seg = self.tabview._segmented_button
+        tab_font = ctk.CTkFont(family="Segoe UI", size=11, weight="bold")
+        seg.configure(font=tab_font)
+
+        orig_select = seg._select_button_by_value
+        orig_unselect = seg._unselect_button_by_value
+
+        def _custom_select(val):
+            orig_select(val)
+            if val in seg._buttons_dict:
+                seg._buttons_dict[val].configure(text_color="#FFFFFF", font=tab_font)
+
+        def _custom_unselect(val):
+            orig_unselect(val)
+            if val in seg._buttons_dict:
+                seg._buttons_dict[val].configure(text_color=COLORS["text"], font=tab_font)
+
+        seg._select_button_by_value = _custom_select
+        seg._unselect_button_by_value = _custom_unselect
+
+        # Initialize current state
+        curr = self.tabview.get()
+        for name, btn in seg._buttons_dict.items():
+            if name == curr:
+                btn.configure(text_color="#FFFFFF", font=tab_font)
+            else:
+                btn.configure(text_color=COLORS["text"], font=tab_font)
 
     def _build_status_bar(self):
         status_bar = ctk.CTkFrame(

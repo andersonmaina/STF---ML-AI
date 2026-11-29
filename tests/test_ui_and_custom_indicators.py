@@ -93,14 +93,41 @@ def test_cli_create_indicator_command(temp_plugins_dir):
 
 
 def test_ui_app_tabs_instantiation():
-    """Verify that StrategyFinderApp and all 10 tabs instantiate without errors."""
+    """Verify that StrategyFinderApp and all 11 tabs (including Live) instantiate without errors."""
     from ui.app import StrategyFinderApp
     app = StrategyFinderApp()
     try:
-        assert len(app.tabs) == 10
-        for tab_name in ("Data", "Features", "Rules", "Labels", "Dataset", "Model", "Test", "Experiments", "Logs", "Settings"):
+        assert len(app.tabs) == 11
+        for tab_name in ("Data", "Features", "Rules", "Labels", "Dataset", "Model", "Test", "Live", "Experiments", "Logs", "Settings"):
             assert tab_name in app.tabs
             assert app.tabs[tab_name] is not None
         app.update_idletasks()
     finally:
         app.destroy()
+
+
+def test_live_tab_inference():
+    """Verify LiveTab features calculation, single tick micro-step, and model evaluation."""
+    from ui.tabs.live_tab import LiveTab
+    import customtkinter as ctk
+    root = ctk.CTk()
+    root.withdraw()
+    try:
+        live_tab = LiveTab(root)
+        features = live_tab._compute_live_features()
+        assert "rsi_14" in features
+        assert "atr_14" in features
+        assert "ema_spread" in features
+
+        signal, conf, probas, reason = live_tab._evaluate_model(features)
+        assert signal in (-1, 0, 1)
+        assert 0.0 <= conf <= 1.0
+        assert len(probas) == 3
+        assert len(reason) > 0
+
+        # Simulate micro step
+        p0 = live_tab._current_price
+        p1 = live_tab._simulate_micro_step()
+        assert p1 > 0
+    finally:
+        root.destroy()

@@ -10,9 +10,11 @@ venv/
 ENV/
 
 # Data and caches
-cache/data/*.parquet
-cache/catalog_index.json
+cache/data/
+cache/*.json
 cache/*.parquet
+cache/*.parquet.pkl
+cache/mt5_credentials.json
 logs/*.log
 
 # Testing & coverage

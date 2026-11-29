@@ -10,14 +10,51 @@ Handles:
 - Graceful offline fallback / mock for testing without an active MT5 desktop terminal
 """
 
+import base64
+import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 import pandas as pd
 
 from core.data.base import DataSource, DataRange
 from core.logging import log_bus, LogLevel
+
+CREDENTIALS_FILE = Path("cache/mt5_credentials.json")
+
+
+def save_mt5_credentials(login: int, password: str, server: str, path_to_terminal: str = "") -> None:
+    """Save MT5 login credentials locally with base64 obfuscation (never in project files)."""
+    CREDENTIALS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "login": int(login) if login else 0,
+        "password": base64.b64encode(password.encode("utf-8")).decode("utf-8") if password else "",
+        "server": server.strip(),
+        "path_to_terminal": path_to_terminal.strip(),
+    }
+    with open(CREDENTIALS_FILE, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+    log_bus.log("mt5", f"Saved MT5 credentials for account {login} on {server}")
+
+
+def load_mt5_credentials() -> Dict[str, Any]:
+    """Load MT5 login credentials from local configuration if present."""
+    if not CREDENTIALS_FILE.exists():
+        return {"login": 0, "password": "", "server": "", "path_to_terminal": ""}
+    try:
+        with open(CREDENTIALS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            pwd_raw = data.get("password", "")
+            if pwd_raw:
+                try:
+                    data["password"] = base64.b64decode(pwd_raw.encode("utf-8")).decode("utf-8")
+                except Exception:
+                    pass
+            return data
+    except Exception as e:
+        log_bus.log("mt5", f"Error reading MT5 credentials: {e}", LogLevel.WARNING)
+        return {"login": 0, "password": "", "server": "", "path_to_terminal": ""}
 
 # Try importing MetaTrader5 package
 try:
@@ -55,12 +92,39 @@ class MT5DataSource(DataSource):
         broker_utc_offset_hours: float = 2.0,  # Default typical broker EET (UTC+2)
         path_to_terminal: Optional[str] = None,
     ):
-        self.login = login
-        self.password = password
-        self.server = server
+        saved = load_mt5_credentials()
+        self.login = login if login is not None else saved.get("login")
+        self.password = password if password is not None else saved.get("password")
+        self.server = server if server is not None else saved.get("server")
+        self.path_to_terminal = path_to_terminal if path_to_terminal is not None else saved.get("path_to_terminal")
         self.broker_utc_offset_hours = broker_utc_offset_hours
-        self.path_to_terminal = path_to_terminal
         self._connected = False
+
+    def test_connection(self) -> Tuple[bool, str, Dict[str, Any]]:
+        """Verify MT5 terminal connectivity and account balance."""
+        if not MT5_AVAILABLE:
+            return False, "MetaTrader5 Python package is not installed.", {}
+
+        if not self.connect():
+            err = mt5.last_error() if MT5_AVAILABLE else "Unknown error"
+            return False, f"Connection failed: {err}", {}
+
+        acc = mt5.account_info()
+        if acc is None:
+            err = mt5.last_error()
+            return False, f"Connected to terminal, but failed to log in to account: {err}", {}
+
+        info = {
+            "login": acc.login,
+            "name": acc.name,
+            "server": acc.server,
+            "currency": acc.currency,
+            "balance": acc.balance,
+            "equity": acc.equity,
+            "leverage": acc.leverage,
+        }
+        msg = f"Connected! Account #{acc.login} ({acc.server}) | Balance: {acc.currency} {acc.balance:,.2f}"
+        return True, msg, info
 
     def connect(self) -> bool:
         """Initialize connection to MetaTrader 5 terminal."""
@@ -147,15 +211,27 @@ class MT5DataSource(DataSource):
         symbol: str,
         timeframe: str = "M15",
         data_range: Optional[DataRange] = None,
+        progress_callback: Optional[Callable[[float, str], None]] = None,
     ) -> pd.DataFrame:
+        if progress_callback:
+            progress_callback(0.1, "Connecting to MetaTrader 5...")
+
         if not self._connected and not self.connect():
             log_bus.log("mt5", "Offline mode: generating synthetic gold bars for testing", LogLevel.INFO)
             from core.data.generator import SyntheticGoldGenerator
-            return SyntheticGoldGenerator().fetch_bars(symbol=symbol, timeframe=timeframe, data_range=data_range)
+            if progress_callback:
+                progress_callback(0.5, "Generating synthetic fallback data...")
+            res = SyntheticGoldGenerator().fetch_bars(symbol=symbol, timeframe=timeframe, data_range=data_range)
+            if progress_callback:
+                progress_callback(1.0, f"Generated {len(res):,} bars.")
+            return res
 
         tf = get_mt5_timeframe(timeframe)
         if tf is None:
             raise ValueError(f"Invalid timeframe '{timeframe}'")
+
+        if progress_callback:
+            progress_callback(0.3, f"Fetching {symbol} {timeframe} rates from broker...")
 
         # 1. Fetch by last N bars
         if data_range and data_range.last_n_bars:
@@ -173,7 +249,15 @@ class MT5DataSource(DataSource):
             err = mt5.last_error()
             log_bus.log("mt5", f"Rates unavailable from MT5 ({err}) for {symbol} {timeframe}; falling back to synthetic data", LogLevel.WARNING)
             from core.data.generator import SyntheticGoldGenerator
-            return SyntheticGoldGenerator().fetch_bars(symbol=symbol, timeframe=timeframe, data_range=data_range)
+            if progress_callback:
+                progress_callback(0.6, "Falling back to synthetic generator...")
+            res = SyntheticGoldGenerator().fetch_bars(symbol=symbol, timeframe=timeframe, data_range=data_range)
+            if progress_callback:
+                progress_callback(1.0, f"Loaded {len(res):,} fallback bars.")
+            return res
+
+        if progress_callback:
+            progress_callback(0.7, "Processing and standardizing schema...")
 
         df = pd.DataFrame(rates)
         df["time"] = pd.to_datetime(df["time"], unit="s")

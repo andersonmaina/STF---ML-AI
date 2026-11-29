@@ -50,6 +50,7 @@ FONTS = {
     "body_bold": ("Segoe UI", 10, "bold"),
     "small": ("Segoe UI", 9),
     "small_bold": ("Segoe UI", 9, "bold"),
+    "badge": ("Segoe UI", 9, "bold"),
     "mono": ("Consolas", 10),
     "code": ("Consolas", 9),
     "metric_value": ("Segoe UI", 20, "bold"),

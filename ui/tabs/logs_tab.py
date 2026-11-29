@@ -130,22 +130,27 @@ class LogsTab(ctk.CTkFrame):
         self.after(0, lambda: self._append_single_event(event))
 
     def _append_single_event(self, event: LogEvent):
-        lvl_name = event.level.name if hasattr(event.level, "name") else str(event.level)
-        lvl_filter = self.combo_level.get()
-        if lvl_filter != "ALL" and lvl_name != lvl_filter:
-            return
+        try:
+            if not self.winfo_exists():
+                return
+            lvl_name = event.level.name if hasattr(event.level, "name") else str(event.level)
+            lvl_filter = self.combo_level.get()
+            if lvl_filter != "ALL" and lvl_name != lvl_filter:
+                return
 
-        stage = getattr(event, "stage", getattr(event, "component", "app"))
-        query = self.entry_search.get().lower().strip()
-        if query and query not in event.message.lower() and query not in stage.lower():
-            return
+            stage = getattr(event, "stage", getattr(event, "component", "app"))
+            query = self.entry_search.get().lower().strip()
+            if query and query not in event.message.lower() and query not in stage.lower():
+                return
 
-        ts_str = event.timestamp.strftime("%H:%M:%S")
-        line = f"[{ts_str}] [{lvl_name:<5}] [{stage:12}] {event.message}\n"
-        self.txt_log.insert("end", line)
+            ts_str = event.timestamp.strftime("%H:%M:%S")
+            line = f"[{ts_str}] [{lvl_name:<5}] [{stage:12}] {event.message}\n"
+            self.txt_log.insert("end", line)
 
-        if self._auto_scroll:
-            self.txt_log.see("end")
+            if self._auto_scroll:
+                self.txt_log.see("end")
+        except Exception:
+            pass
 
     def _apply_filter(self, *args):
         self.txt_log.delete("1.0", "end")

@@ -25,10 +25,16 @@ class SyntheticGoldGenerator(DataSource):
         base_price: float = 2350.0,
         volatility_annual: float = 0.16,
         seed: int = 42,
+        initial_price: Optional[float] = None,
+        **kwargs,
     ):
-        self.base_price = base_price
+        self.base_price = initial_price if initial_price is not None else base_price
         self.volatility_annual = volatility_annual
         self.seed = seed
+
+    def generate(self, n_bars: int = 2000, timeframe: str = "M15") -> pd.DataFrame:
+        """Convenience helper to generate N bars directly."""
+        return self.fetch_bars(symbol="XAUUSD", timeframe=timeframe, data_range=DataRange(last_n_bars=n_bars))
 
     def fetch_bars(
         self,

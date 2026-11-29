@@ -399,65 +399,153 @@ class DataTab(ctk.CTkFrame):
     def _open_mt5_dialog(self):
         dlg = ctk.CTkToplevel(self)
         dlg.title("Download from MetaTrader 5")
-        dlg.geometry("400x320")
+        dlg.geometry("450x520")
         dlg.resizable(False, False)
         dlg.grab_set()
 
         pad = {"padx": 16, "pady": 5}
 
         ctk.CTkLabel(dlg, text="Symbol:", font=FONTS["small_bold"]).grid(row=0, column=0, sticky="w", **pad)
-        entry_sym = ctk.CTkEntry(dlg, width=150)
+        entry_sym = ctk.CTkEntry(dlg, width=180)
         entry_sym.insert(0, "XAUUSD")
-        entry_sym.grid(row=0, column=1, **pad)
+        entry_sym.grid(row=0, column=1, sticky="w", **pad)
         add_tooltip(entry_sym, "Broker symbol name (e.g. XAUUSD, GOLD).", title="Symbol")
 
         ctk.CTkLabel(dlg, text="Timeframe:", font=FONTS["small_bold"]).grid(row=1, column=0, sticky="w", **pad)
-        combo_tf = ctk.CTkComboBox(dlg, values=["M1", "M5", "M15", "M30", "H1", "H4", "D1"], width=150)
+        combo_tf = ctk.CTkComboBox(dlg, values=["M1", "M5", "M15", "M30", "H1", "H4", "D1"], width=180)
         combo_tf.set("M15")
-        combo_tf.grid(row=1, column=1, **pad)
+        combo_tf.grid(row=1, column=1, sticky="w", **pad)
         add_tooltip(combo_tf, "Bar interval for historical download.", title="Timeframe")
 
-        ctk.CTkLabel(dlg, text="Bar Count (N):", font=FONTS["small_bold"]).grid(row=2, column=0, sticky="w", **pad)
-        entry_bars = ctk.CTkEntry(dlg, width=150)
+        ctk.CTkLabel(dlg, text="Range Mode:", font=FONTS["small_bold"]).grid(row=2, column=0, sticky="w", **pad)
+        mode_seg = ctk.CTkSegmentedButton(
+            dlg,
+            values=["Last N Bars", "Date Range"],
+            selected_color=COLORS["primary"],
+            selected_hover_color=COLORS["primary_hover"],
+            width=180,
+        )
+        mode_seg.set("Last N Bars")
+        mode_seg.grid(row=2, column=1, sticky="w", **pad)
+
+        ctk.CTkLabel(dlg, text="Bar Count (N):", font=FONTS["small_bold"]).grid(row=3, column=0, sticky="w", **pad)
+        entry_bars = ctk.CTkEntry(dlg, width=180)
         entry_bars.insert(0, "3000")
-        entry_bars.grid(row=2, column=1, **pad)
+        entry_bars.grid(row=3, column=1, sticky="w", **pad)
         add_tooltip(entry_bars, "Download the most recent N bars from broker terminal.", title="Last N Bars")
 
-        ctk.CTkLabel(dlg, text="Broker UTC Offset (h):", font=FONTS["small_bold"]).grid(row=3, column=0, sticky="w", **pad)
-        entry_tz = ctk.CTkEntry(dlg, width=150)
+        ctk.CTkLabel(dlg, text="Start Date:", font=FONTS["small_bold"]).grid(row=4, column=0, sticky="w", **pad)
+        entry_start = ctk.CTkEntry(dlg, width=180)
+        entry_start.insert(0, "2024-01-01")
+        entry_start.grid(row=4, column=1, sticky="w", **pad)
+        entry_start.configure(state="disabled")
+        add_tooltip(entry_start, "Start date in YYYY-MM-DD format (used in Date Range mode).", title="Start Date")
+
+        ctk.CTkLabel(dlg, text="End Date:", font=FONTS["small_bold"]).grid(row=5, column=0, sticky="w", **pad)
+        entry_end = ctk.CTkEntry(dlg, width=180)
+        entry_end.insert(0, "2024-12-31")
+        entry_end.grid(row=5, column=1, sticky="w", **pad)
+        entry_end.configure(state="disabled")
+        add_tooltip(entry_end, "End date in YYYY-MM-DD format (used in Date Range mode).", title="End Date")
+
+        def _on_mode_change(value):
+            if value == "Last N Bars":
+                entry_bars.configure(state="normal")
+                entry_start.configure(state="disabled")
+                entry_end.configure(state="disabled")
+            else:
+                entry_bars.configure(state="disabled")
+                entry_start.configure(state="normal")
+                entry_end.configure(state="normal")
+
+        mode_seg.configure(command=_on_mode_change)
+
+        ctk.CTkLabel(dlg, text="Broker UTC Offset (h):", font=FONTS["small_bold"]).grid(row=6, column=0, sticky="w", **pad)
+        entry_tz = ctk.CTkEntry(dlg, width=180)
         entry_tz.insert(0, "2.0")
-        entry_tz.grid(row=3, column=1, **pad)
+        entry_tz.grid(row=6, column=1, sticky="w", **pad)
         add_tooltip(entry_tz, "Broker server timezone offset from UTC (most Forex brokers use EET: UTC+2 or UTC+3).", title="Timezone Offset")
+
+        # Live Progress Section
+        progress_bar = ctk.CTkProgressBar(dlg, width=380, progress_color=COLORS["primary"])
+        progress_bar.set(0.0)
+        progress_bar.grid(row=7, column=0, columnspan=2, padx=16, pady=(16, 4))
+
+        lbl_progress = ctk.CTkLabel(
+            dlg,
+            text="Ready to download",
+            font=FONTS["small"],
+            text_color=COLORS["text_muted"],
+            wraplength=380,
+            justify="center",
+        )
+        lbl_progress.grid(row=8, column=0, columnspan=2, padx=16, pady=(0, 10))
+
+        btn_box = ctk.CTkFrame(dlg, fg_color="transparent")
+        btn_box.grid(row=9, column=0, columnspan=2, pady=10)
+
+        btn_download = ctk.CTkButton(btn_box, text="Download", fg_color=COLORS["primary"], width=120)
+        btn_download.pack(side="left", padx=6)
+        btn_cancel = ctk.CTkButton(btn_box, text="Cancel", fg_color=COLORS["surface_variant"], text_color=COLORS["text"], command=dlg.destroy, width=90)
+        btn_cancel.pack(side="left", padx=6)
 
         def _do_download():
             from core.data.mt5_source import MT5DataSource
             sym = entry_sym.get().strip()
             tf = combo_tf.get().strip()
-            n_bars = int(entry_bars.get().strip())
-            tz_offset = float(entry_tz.get().strip())
+            mode = mode_seg.get()
 
-            dlg.destroy()
-            self.val_banner.configure(text=f"Connecting to MT5 and fetching {sym} {tf}...", text_color=COLORS["primary"])
+            try:
+                tz_offset = float(entry_tz.get().strip())
+                if mode == "Last N Bars":
+                    n_bars = int(entry_bars.get().strip())
+                    dr = DataRange(last_n_bars=n_bars)
+                    dataset_id = f"{sym}_{tf}_{n_bars}_bars"
+                else:
+                    s_str = entry_start.get().strip()
+                    e_str = entry_end.get().strip()
+                    s_dt = pd.to_datetime(s_str)
+                    e_dt = pd.to_datetime(e_str)
+                    if s_dt >= e_dt:
+                        raise ValueError("Start date must be earlier than End date.")
+                    dr = DataRange(start=s_dt, end=e_dt)
+                    dataset_id = f"{sym}_{tf}_{s_str[:10]}_{e_str[:10]}"
+            except Exception as ex:
+                messagebox.showerror("Invalid Input", str(ex), parent=dlg)
+                return
+
+            btn_download.configure(state="disabled")
+            btn_cancel.configure(state="disabled")
+
+            def on_progress(fraction: float, msg: str):
+                dlg.after(0, lambda: progress_bar.set(fraction))
+                dlg.after(0, lambda: lbl_progress.configure(text=msg))
 
             def worker():
                 try:
                     src = MT5DataSource(broker_utc_offset_hours=tz_offset)
-                    df = src.fetch_bars(symbol=sym, timeframe=tf, data_range=DataRange(last_n_bars=n_bars))
-                    dataset_id = f"{sym}_{tf}_{len(df)}_bars"
+                    df = src.fetch_bars(symbol=sym, timeframe=tf, data_range=dr, progress_callback=on_progress)
                     app_state.storage.save(dataset_id, df, symbol=sym, timeframe=tf)
                     app_state.set_raw_df(df)
-                    self.after(0, self._refresh_catalog)
-                    self.after(0, lambda: self._load_dataset_by_id(dataset_id))
+
+                    def _on_success():
+                        self._refresh_catalog()
+                        self._load_dataset_by_id(dataset_id)
+                        dlg.destroy()
+                        messagebox.showinfo("Download Complete", f"Successfully loaded {len(df):,} bars for {sym} {tf}.")
+
+                    self.after(0, _on_success)
                 except Exception as e:
-                    self.after(0, lambda: messagebox.showerror("MT5 Download Error", str(e)))
+                    def _on_fail():
+                        btn_download.configure(state="normal")
+                        btn_cancel.configure(state="normal")
+                        lbl_progress.configure(text=f"Error: {str(e)[:60]}", text_color=COLORS["danger"])
+                        messagebox.showerror("MT5 Download Error", str(e), parent=dlg)
+                    dlg.after(0, _on_fail)
 
             threading.Thread(target=worker, daemon=True).start()
 
-        btn_box = ctk.CTkFrame(dlg, fg_color="transparent")
-        btn_box.grid(row=4, column=0, columnspan=2, pady=16)
-
-        ctk.CTkButton(btn_box, text="Download", fg_color=COLORS["primary"], command=_do_download, width=110).pack(side="left", padx=6)
-        ctk.CTkButton(btn_box, text="Cancel", fg_color=COLORS["surface_variant"], text_color=COLORS["text"], command=dlg.destroy, width=90).pack(side="left", padx=6)
+        btn_download.configure(command=_do_download)
 
     def _import_file_dialog(self):
         file_path = filedialog.askopenfilename(
