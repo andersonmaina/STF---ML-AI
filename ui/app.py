@@ -2,7 +2,7 @@
 Strategy Finder - Main CustomTkinter Application.
 Thin UI shell on top of the headless core package.
 Tabs:
-Data | Features | Labels | Dataset | Model | Test | Experiments | Logs | Settings
+Data | Features | Rules | Labels | Dataset | Model | Test | Experiments | Logs | Settings
 """
 
 import sys
@@ -24,6 +24,7 @@ from ui.tabs.logs_tab import LogsTab
 from ui.tabs.model_tab import ModelTab
 from ui.tabs.settings_tab import SettingsTab
 from ui.tabs.test_tab import TestTab
+from ui.tabs.rules_tab import RulesTab
 from ui.theme import COLORS, FONTS, apply_theme
 
 
@@ -86,10 +87,11 @@ class StrategyFinderApp(ctk.CTk):
         self.tabview = ctk.CTkTabview(self, fg_color=COLORS["surface"], segmented_button_fg_color=COLORS["surface_variant"])
         self.tabview.pack(fill="both", expand=True, padx=10, pady=5)
 
-        # Add 9 Required Tabs in strict order
+        # Add 10 Required Tabs in strict order
         tab_names = [
             "Data",
             "Features",
+            "Rules",
             "Labels",
             "Dataset",
             "Model",
@@ -109,6 +111,9 @@ class StrategyFinderApp(ctk.CTk):
 
         self.tabs["Features"] = FeaturesTab(self.tabview.tab("Features"))
         self.tabs["Features"].pack(fill="both", expand=True)
+
+        self.tabs["Rules"] = RulesTab(self.tabview.tab("Rules"))
+        self.tabs["Rules"].pack(fill="both", expand=True)
 
         self.tabs["Labels"] = LabelsTab(self.tabview.tab("Labels"))
         self.tabs["Labels"].pack(fill="both", expand=True)
@@ -182,7 +187,10 @@ class StrategyFinderApp(ctk.CTk):
     def _on_pipeline_success(self):
         # Refresh tabs
         self.tabview.set("Test")
-        self.tabs["Test"]._run_backtest()
+        try:
+            self.tabs["Test"]._run_backtest()
+        except Exception as exc:
+            log_bus.log("ui", f"Auto-backtest after pipeline raised: {exc}", LogLevel.WARNING)
         messagebox.showinfo("Pipeline Success", "Full Strategy Pipeline executed successfully!\nViewing Out-of-Sample results.")
 
 

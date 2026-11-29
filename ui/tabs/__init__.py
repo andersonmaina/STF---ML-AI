@@ -11,6 +11,7 @@ from ui.tabs.test_tab import TestTab
 from ui.tabs.experiments_tab import ExperimentsTab
 from ui.tabs.logs_tab import LogsTab
 from ui.tabs.settings_tab import SettingsTab
+from ui.tabs.rules_tab import RulesTab
 
 __all__ = [
     "DataTab",
@@ -22,4 +23,5 @@ __all__ = [
     "ExperimentsTab",
     "LogsTab",
     "SettingsTab",
+    "RulesTab",
 ]

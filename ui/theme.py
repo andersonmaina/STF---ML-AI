@@ -28,6 +28,7 @@ FONTS = {
     "body_bold": ("Segoe UI", 11, "bold"),
     "small": ("Segoe UI", 9),
     "mono": ("Consolas", 10),
+    "code": ("Consolas", 9),
 }
 
 
